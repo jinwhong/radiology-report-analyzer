@@ -5,10 +5,16 @@ from typing import Optional
 from services.llm.base import LLMProviderBase, LLMConfig, LLMResponse
 
 try:
-    from langfuse.openai import openai
+    # Prefer Langfuse-wrapped OpenAI client if available
+    from langfuse.openai import openai  # type: ignore
     OPENAI_AVAILABLE = True
 except ImportError:
-    OPENAI_AVAILABLE = False
+    try:
+        # Fallback to standard OpenAI SDK
+        import openai  # type: ignore
+        OPENAI_AVAILABLE = True
+    except ImportError:
+        OPENAI_AVAILABLE = False
 
 
 logger = logging.getLogger(__name__)
@@ -20,8 +26,17 @@ class OpenAIProvider(LLMProviderBase):
     def __init__(self, config: LLMConfig):
         super().__init__(config)
         if OPENAI_AVAILABLE:
-            openai.api_key = config.api_key
-            self.client = openai.AsyncOpenAI(api_key=config.api_key)
+            # Configure client for either Langfuse-wrapped or standard SDK
+            try:
+                # New style OpenAI SDK (>=1.0)
+                self.client = openai.AsyncOpenAI(api_key=config.api_key)  # type: ignore[attr-defined]
+            except AttributeError:
+                # As a fallback, try legacy style (shouldn't happen with pinned deps)
+                try:
+                    openai.api_key = config.api_key  # type: ignore[attr-defined]
+                except Exception:
+                    pass
+                raise RuntimeError("OpenAI SDK not compatible or not installed correctly")
     
     def is_available(self) -> bool:
         """Check if OpenAI is available"""
