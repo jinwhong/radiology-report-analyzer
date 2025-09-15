@@ -1,0 +1,109 @@
+from pathlib import Path
+from typing import Optional, List, Union
+from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import field_validator
+from enum import Enum
+
+
+class Environment(str, Enum):
+    DEVELOPMENT = "development"
+    PRODUCTION = "production"
+    TESTING = "testing"
+
+
+class Settings(BaseSettings):
+    # Application
+    app_name: str = "Radiology Report Analyzer"
+    app_version: str = "1.0.0"
+    environment: Environment = Environment.DEVELOPMENT
+    debug: bool = True
+
+    # API
+    api_v1_str: str = "/api/v1"
+    # backend_cors_origins: Union[List[str], str] = ["http://localhost:3001"]
+    backend_cors_origins: Union[List[str], str] = ["*"]
+
+    @field_validator("backend_cors_origins", mode="before")
+    @classmethod
+    def parse_cors_origins(cls, v):
+        if isinstance(v, str):
+            # If it's a single string, check if it contains commas
+            if "," in v:
+                return [origin.strip() for origin in v.split(",")]
+            else:
+                return [v]
+        return v
+
+    # Security
+    secret_key: str = "your-secret-key-here"  # Change in production
+    access_token_expire_minutes: int = 60 * 24 * 7  # 1 week
+
+    # Directories
+    base_dir: Path = Path(__file__).parent.parent
+    upload_dir: Path = base_dir / "uploads"
+    processed_dir: Path = base_dir / "processed"
+
+    # File limits
+    max_upload_size: int = 10 * 1024 * 1024  # 10MB
+    allowed_extensions: List[str] = [".pdf"]
+
+    # LLM Configuration
+    openai_api_key: Optional[str] = None
+    anthropic_api_key: Optional[str] = None
+    default_llm_provider: str = "openai"
+    llm_temperature: float = 0.3
+    llm_max_tokens: int = 1000
+    llm_timeout: int = 30
+
+    # Models
+    openai_model: str = "gpt-4o-mini"  # "gpt-4-turbo-preview"
+    anthropic_model: str = "claude-3-sonnet-20240229"
+
+    # Translation processing
+    use_batch_translation: bool = True  # Deprecated, use translation_mode instead
+    translation_mode: str = "grouped"  # Options: "individual", "batch", "grouped"
+    
+    # Entity difficulty filtering
+    entity_difficulty_threshold: int = 6  # Only translate entities with difficulty >= this value (1-10 scale)
+
+    # Database Configuration
+    database_url: Optional[str] = None
+    database_echo: bool = False  # SQL query logging
+    database_pool_size: int = 5
+    database_max_overflow: int = 10
+    
+    @property
+    def database_type(self) -> Optional[str]:
+        """Detect database type from URL"""
+        if not self.database_url:
+            return None
+        if self.database_url.startswith("postgresql"):
+            return "postgresql"
+        elif self.database_url.startswith("sqlite"):
+            return "sqlite"
+        elif self.database_url.startswith("duckdb"):
+            return "duckdb"
+        return None
+
+    # Logging
+    log_level: str = "INFO"
+    log_format: str = "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+    
+    # Langfuse Configuration
+    langfuse_public_key: Optional[str] = None
+    langfuse_secret_key: Optional[str] = None
+    langfuse_host: str = "http://localhost:3000"
+
+    model_config = SettingsConfigDict(
+        env_file=".env", env_file_encoding="utf-8", case_sensitive=False, extra="ignore"
+    )
+
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        # Create directories if they don't exist
+        self.upload_dir.mkdir(exist_ok=True, parents=True)
+        self.processed_dir.mkdir(exist_ok=True, parents=True)
+
+
+# Create global settings instance
+settings = Settings()
