@@ -28,3 +28,6 @@ alembic>=1.13.0  # Database migrations
 
 # Observability
 langfuse>=2.50.0  # LLM observability and tracing (Python SDK v3)
+
+# Timezone support required by DuckDB engine
+pytz>=2023.3
