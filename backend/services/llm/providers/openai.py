@@ -61,10 +61,12 @@ class OpenAIProvider(LLMProviderBase):
                 messages=messages,
                 temperature=self.config.temperature,
                 max_completion_tokens=self.config.max_tokens,
-                response_format={"type": "json_object"}  # Ensure JSON response
+                response_format={"type": "json_object"},  # Ensure JSON response
+                reasoning = {"effort": "minimal"},
             )
             
             content = response.choices[0].message.content
+            logger.debug("OpenAI full response: %s", response.choices[0].message)
             
             # Validate JSON
             try:
@@ -83,3 +85,4 @@ class OpenAIProvider(LLMProviderBase):
         except Exception as e:
             logger.error(f"OpenAI generation failed: {str(e)}")
             raise RuntimeError(f"OpenAI generation failed: {str(e)}")
+

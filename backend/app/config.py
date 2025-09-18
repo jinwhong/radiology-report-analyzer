@@ -51,7 +51,7 @@ class Settings(BaseSettings):
     openai_api_key: Optional[str] = None
     anthropic_api_key: Optional[str] = None
     default_llm_provider: str = "openai"
-    llm_temperature: float = 0.3
+    llm_temperature: float = 1
     llm_max_tokens: int = 1000
     llm_timeout: int = 30
 

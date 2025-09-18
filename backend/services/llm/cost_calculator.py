@@ -20,6 +20,8 @@ class ModelPricing:
 
 # Current pricing as of 2024 (prices per 1K tokens in USD)
 OPENAI_PRICING = {
+    "gpt-5-mini": ModelPricing(0.00025, 0.002),
+    "gpt-5-nano": ModelPricing(0.00005, 0.0004),
     "gpt-4-turbo-preview": ModelPricing(0.01, 0.03),
     "gpt-4-turbo": ModelPricing(0.01, 0.03),
     "gpt-4": ModelPricing(0.03, 0.06),
