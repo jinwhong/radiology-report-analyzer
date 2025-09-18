@@ -62,7 +62,6 @@ class OpenAIProvider(LLMProviderBase):
                 temperature=self.config.temperature,
                 max_completion_tokens=self.config.max_tokens,
                 response_format={"type": "json_object"},  # Ensure JSON response
-                reasoning = {"effort": "minimal"},
             )
             
             content = response.choices[0].message.content
