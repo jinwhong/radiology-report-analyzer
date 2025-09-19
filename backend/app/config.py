@@ -62,6 +62,9 @@ class Settings(BaseSettings):
     # Translation processing
     use_batch_translation: bool = True  # Deprecated, use translation_mode instead
     translation_mode: str = "grouped"  # Options: "individual", "batch", "grouped"
+
+    # NER processing
+    ner_max_batch_size: int = 5  # Maximum number of segments per NER batch request
     
     # Entity difficulty filtering
     entity_difficulty_threshold: int = 6  # Only translate entities with difficulty >= this value (1-10 scale)

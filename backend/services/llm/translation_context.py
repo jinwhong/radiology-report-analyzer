@@ -9,7 +9,7 @@ from dataclasses import dataclass
 
 from database.service import DatabaseService
 from services.ner.ner_service import NERService
-from services.ner.schemas import EntityType
+from services.ner.schemas import EntityType, TextSegment
 from core.logging_utils import ContextLogger
 
 # Initialize structured logger with request context support
@@ -119,37 +119,14 @@ class TranslationContextBuilder:
         )
     
     async def _extract_entities_from_findings(
-        self, 
+        self,
         findings: Dict[str, List[Dict[str, Any]]]
-    ) -> List[Dict[str, str]]:
-        """Extract entities from all findings text"""
-        entities = []
-        
-        for body_part, finding_list in findings.items():
-            for finding in finding_list:
-                text = finding.get('description', '')
-                if text:
-                    try:
-                        # Extract entities from this finding
-                        ner_result = await self.ner_service.extract_entities(text, include_confidence=False)
-                        
-                        for entity in ner_result.entities:
-                            entities.append({
-                                'text': entity.text,
-                                'type': entity.type,
-                                'difficulty': entity.difficulty
-                            })
-                            
-                    except Exception as e:
-                        logger.warning(
-                            "Failed to extract entities from finding",
-                            finding_text=text[:100] + "..." if len(text) > 100 else text,
-                            body_part=body_part,
-                            error_type=type(e).__name__,
-                            error_message=str(e)
-                        )
-                        continue
-        
+    ) -> List[Dict[str, Any]]:
+        """Extract entities from all findings text using batch NER when possible"""
+        entities = await self._extract_entities_batch_preferred(findings)
+        if entities is None:
+            entities = await self._extract_entities_from_findings_individual(findings)
+
         # Remove duplicates while preserving order (and keeping highest difficulty)
         unique_entities = []
         seen = {}
@@ -159,13 +136,11 @@ class TranslationContextBuilder:
                 seen[key] = entity
                 unique_entities.append(entity)
             else:
-                # If we've seen this entity before, keep the one with higher difficulty
                 if entity.get('difficulty', 0) > seen[key].get('difficulty', 0):
-                    # Replace with higher difficulty version
                     idx = unique_entities.index(seen[key])
                     unique_entities[idx] = entity
                     seen[key] = entity
-        
+
         logger.debug(
             "Extracted unique entities from findings",
             unique_entities_count=len(unique_entities),
@@ -173,7 +148,121 @@ class TranslationContextBuilder:
             entity_types_found=list({e['type'] for e in unique_entities})
         )
         return unique_entities
-    
+
+    async def _extract_entities_batch_preferred(
+        self,
+        findings: Dict[str, List[Dict[str, Any]]]
+    ) -> Optional[List[Dict[str, Any]]]:
+        """Use batch NER extraction first; return None to trigger fallback on error"""
+        segments: List[TextSegment] = []
+        for body_part, finding_list in findings.items():
+            for idx, finding in enumerate(finding_list):
+                text = finding.get('description', '')
+                if not text:
+                    continue
+                segment_id = f"{body_part}_{idx}"
+                segments.append(TextSegment(
+                    text=text,
+                    segment_id=segment_id,
+                    section_type="findings"
+                ))
+
+        if not segments:
+            logger.debug("No finding descriptions available for entity extraction")
+            return []
+
+        try:
+            logger.debug(
+                "Extracting entities using batch NER",
+                segment_count=len(segments)
+            )
+            batch_response = await self.ner_service.extract_entities_batch(
+                segments=segments,
+                include_confidence=False
+            )
+        except Exception as e:
+            logger.warning(
+                "Batch NER extraction failed, falling back to individual processing",
+                error_type=type(e).__name__,
+                error_message=str(e)
+            )
+            return None
+
+        batch_results = batch_response.results if batch_response else []
+        if not batch_results:
+            logger.debug("Batch NER returned no results for findings")
+            return []
+
+        if len(batch_results) != len(segments):
+            logger.warning(
+                "Batch NER result count mismatch, falling back to individual extraction",
+                result_count=len(batch_results),
+                segment_count=len(segments)
+            )
+            return None
+
+        invalid_models = {
+            "batch_parse_error",
+            "batch_extract_error",
+            "batch_unexpected_error",
+            "fallback_error"
+        }
+        if any(getattr(result, 'model_used', '') in invalid_models for result in batch_results):
+            logger.warning("Batch NER reported parsing errors, falling back to individual extraction")
+            return None
+
+        entities: List[Dict[str, Any]] = []
+        for result in batch_results:
+            for entity in result.entities:
+                entities.append({
+                    'text': entity.text,
+                    'type': entity.type,
+                    'difficulty': entity.difficulty
+                })
+
+        logger.debug(
+            "Batch NER extraction completed",
+            segments_processed=len(segments),
+            entities_found=len(entities)
+        )
+        return entities
+
+    async def _extract_entities_from_findings_individual(
+        self,
+        findings: Dict[str, List[Dict[str, Any]]]
+    ) -> List[Dict[str, Any]]:
+        """Fallback to individual NER extraction per finding"""
+        entities: List[Dict[str, Any]] = []
+
+        for body_part, finding_list in findings.items():
+            for finding in finding_list:
+                text = finding.get('description', '')
+                if not text:
+                    continue
+                try:
+                    ner_result = await self.ner_service.extract_entities(text, include_confidence=False)
+                    for entity in ner_result.entities:
+                        entities.append({
+                            'text': entity.text,
+                            'type': entity.type,
+                            'difficulty': entity.difficulty
+                        })
+                except Exception as e:
+                    logger.warning(
+                        "Failed to extract entities from finding",
+                        finding_text=text[:100] + "..." if len(text) > 100 else text,
+                        body_part=body_part,
+                        error_type=type(e).__name__,
+                        error_message=str(e)
+                    )
+                    continue
+
+        logger.debug(
+            "Individual NER extraction completed",
+            entities_found=len(entities)
+        )
+        return entities
+
     async def _get_contextual_examples(
         self, 
         entity_types: Set[str], 

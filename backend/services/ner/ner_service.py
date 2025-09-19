@@ -1,3 +1,4 @@
+import asyncio
 import json
 import logging
 import time
@@ -7,6 +8,7 @@ from services.llm.service import llm_service
 # from services.llm.cost_calculator import calculate_cost, format_cost_summary, estimate_prompt_tokens
 from services.ner.schemas import Entity, EntityType, NERResult, TextSegment, BatchNERResponse
 from services.ner.prompts import create_ner_prompt, create_batch_ner_prompt
+from app.config import settings
 from database.service import DatabaseService
 
 # Langfuse imports for span management
@@ -127,7 +129,7 @@ class NERService:
         self,
         segments: List[TextSegment],
         include_confidence: bool = True,
-        max_batch_size: int = 5  # Reduced default to prevent truncation
+        max_batch_size: Optional[int] = None
     ) -> BatchNERResponse:
         """
         Extract entities from multiple text segments using true batch processing.
@@ -135,7 +137,7 @@ class NERService:
         Args:
             segments: List of text segments to process
             include_confidence: Whether to include confidence scores
-            max_batch_size: Maximum number of segments to process in a single batch
+            max_batch_size: Maximum segments per batch (defaults to settings.ner_max_batch_size)
             
         Returns:
             BatchNERResponse with results for all segments
@@ -143,6 +145,9 @@ class NERService:
         start_time = time.time()
         
         logger.info(f"Starting batch NER extraction for {len(segments)} segments")
+
+        if max_batch_size is None:
+            max_batch_size = settings.ner_max_batch_size
         
         if not llm_service.is_configured():
             logger.warning("Batch NER extraction failed: No LLM service configured")
@@ -327,30 +332,36 @@ class NERService:
             else:
                 logger.warning(f"Batch processing failed for chunk: {e}, falling back to individual processing")
             
-            # Fallback to individual processing
-            logger.info(f"Processing {len(segments)} segments individually as fallback")
-            results = []
-            for i, segment in enumerate(segments):
-                try:
-                    logger.debug(f"Processing individual segment {i+1}/{len(segments)}: {segment.segment_id}")
-                    result = await self.extract_entities(
+        # Fallback to individual processing
+        logger.info(f"Processing {len(segments)} segments individually as fallback")
+        parallel_limit = max(1, settings.ner_max_batch_size)
+        semaphore = asyncio.Semaphore(parallel_limit)
+
+        async def _process_segment(index: int, segment: TextSegment) -> NERResult:
+            try:
+                logger.debug(f"Processing individual segment {index + 1}/{len(segments)}: {segment.segment_id}")
+                async with semaphore:
+                    return await self.extract_entities(
                         segment.text,
                         include_confidence=include_confidence
                     )
-                    results.append(result)
-                except Exception as individual_error:
-                    logger.error(f"Individual processing also failed for segment {segment.segment_id}: {individual_error}")
-                    # Add empty result for failed segment
-                    results.append(NERResult(
-                        source_text=segment.text,
-                        entities=[],
-                        total_entities=0,
-                        entities_by_type={},
-                        processing_time=0.0,
-                        model_used="fallback_error"
-                    ))
-            
-            return results
+            except Exception as individual_error:
+                logger.error(f"Individual processing also failed for segment {segment.segment_id}: {individual_error}")
+                return NERResult(
+                    source_text=segment.text,
+                    entities=[],
+                    total_entities=0,
+                    entities_by_type={},
+                    processing_time=0.0,
+                    model_used="fallback_error"
+                )
+
+        results = await asyncio.gather(*[
+            _process_segment(i, segment) for i, segment in enumerate(segments)
+        ])
+
+        return list(results)
+
     
     async def extract_from_report_findings(
         self,
@@ -1153,7 +1164,7 @@ class NERService:
         
         limits = provider_limits.get(provider.lower(), provider_limits["default"])
         
-        # Estimate tokens per segment (rough approximation: 1 token ≈ 4 characters)
+        # Estimate tokens per segment (rough approximation: 1 token ~= 4 characters)
         # Each segment generates ~50-200 tokens in response (entities + metadata)
         estimated_response_tokens_per_segment = 150
         
@@ -1184,3 +1195,5 @@ class NERService:
 
 # Global service instance
 ner_service = NERService()
+
+
