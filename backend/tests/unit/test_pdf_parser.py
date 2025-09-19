@@ -1,5 +1,5 @@
 import pytest
-from unittest.mock import patch, mock_open
+from unittest.mock import MagicMock, patch, mock_open
 from services.pdf_parser import PDFParser
 from core.exceptions import ProcessingError
 
@@ -15,15 +15,44 @@ class TestPDFParser:
     def test_extract_pdf_text_success(self, mock_pdfplumber):
         """Test successful PDF text extraction"""
         # Setup mock
-        mock_page = mock_pdfplumber.return_value.__enter__.return_value.pages[0]
+        mock_page = MagicMock()
         mock_page.extract_text.return_value = "Sample PDF text content"
         mock_pdfplumber.return_value.__enter__.return_value.pages = [mock_page]
-        
+
         parser = PDFParser()
         result = parser._extract_pdf_text("test.pdf")
-        
+
         assert result == "Sample PDF text content\n"
         mock_pdfplumber.assert_called_once_with("test.pdf")
+
+    @patch('pdfplumber.open')
+    def test_extract_pdf_text_strips_headers_and_footers(self, mock_pdfplumber):
+        """Headers and footers should be removed from each page."""
+
+        header_line = "25. 9. 17. 5:06 Report - SAMPLE / 12345, 7-, 2025, ABCD"
+        footer_line = "https://example.com/reportview.jsp?case=123 1/3"
+
+        mock_page1 = MagicMock()
+        mock_page1.extract_text.return_value = "\n".join([
+            header_line,
+            "Main body line 1",
+            footer_line,
+        ])
+
+        mock_page2 = MagicMock()
+        mock_page2.extract_text.return_value = "\n".join([
+            header_line,
+            "Main body line 2",
+            "Main body line 3",
+            footer_line.replace("1/3", "2/3"),
+        ])
+
+        mock_pdfplumber.return_value.__enter__.return_value.pages = [mock_page1, mock_page2]
+
+        parser = PDFParser()
+        result = parser._extract_pdf_text("test.pdf")
+
+        assert result == "Main body line 1\nMain body line 2\nMain body line 3\n"
     
     @patch('pdfplumber.open')
     def test_extract_pdf_text_empty(self, mock_pdfplumber):

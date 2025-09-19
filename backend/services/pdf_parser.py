@@ -1,6 +1,6 @@
 import re
 from pathlib import Path
-from typing import Dict, List, Any, Optional
+from typing import Any, Dict, List, Optional
 import pdfplumber
 
 from core.exceptions import ProcessingError
@@ -9,6 +9,10 @@ from core.exceptions import ProcessingError
 class PDFParser:
     """Service for parsing radiology report PDFs"""
     
+    HEADER_LOOKAHEAD_LINES = 3
+    FOOTER_PAGE_PATTERN = re.compile(r"\b\d+\s*/\s*\d+\b")
+    FOOTER_URL_PATTERN = re.compile(r"https?://", re.IGNORECASE)
+
     def __init__(self):
         pass
     
@@ -37,11 +41,17 @@ class PDFParser:
         
         text = ""
         try:
+            cleaned_pages: List[str] = []
             with pdfplumber.open(pdf_path) as pdf:
                 for page in pdf.pages:
                     page_text = page.extract_text()
                     if page_text:
-                        text += page_text + "\n"
+                        cleaned = self._clean_page_text(page_text)
+                        if cleaned:
+                            cleaned_pages.append(cleaned)
+            text = "\n".join(cleaned_pages)
+            if text:
+                text += "\n"
         except Exception as e:
             raise ProcessingError(f"Failed to extract text from PDF: {str(e)}")
         
@@ -49,6 +59,53 @@ class PDFParser:
             raise ProcessingError("No text content found in PDF")
         
         return text
+
+    def _clean_page_text(self, page_text: str) -> str:
+        """Remove repeated headers/footers and trim redundant whitespace."""
+
+        cleaned_lines: List[str] = []
+        lines = page_text.splitlines()
+
+        for idx, line in enumerate(lines):
+            stripped = line.strip()
+            if not stripped:
+                continue
+
+            if self._looks_like_header(stripped, idx):
+                continue
+
+            if self._looks_like_footer(stripped):
+                continue
+
+            cleaned_lines.append(stripped)
+
+        return "\n".join(cleaned_lines)
+
+    def _looks_like_header(self, line: str, index: int) -> bool:
+        """Detect per-page headers that duplicate the report title."""
+
+        if index >= self.HEADER_LOOKAHEAD_LINES:
+            return False
+
+        lower_line = line.lower()
+
+        if "report -" in lower_line and "/" in line:
+            return True
+
+        return False
+
+    def _looks_like_footer(self, line: str) -> bool:
+        """Detect footer lines such as viewer URLs and page markers."""
+
+        lower_line = line.lower()
+
+        if "reportview.jsp" in lower_line:
+            return True
+
+        if self.FOOTER_URL_PATTERN.search(lower_line) and self.FOOTER_PAGE_PATTERN.search(line):
+            return True
+
+        return False
     
     def _parse_report(self, text: str) -> Dict[str, Any]:
         """Parse radiology report text into structured JSON"""
