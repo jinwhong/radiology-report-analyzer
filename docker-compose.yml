@@ -1,0 +1,46 @@
+﻿services:
+  backend:
+    build:
+      context: ./backend
+    image: wholebody-backend:latest
+    env_file:
+      - ./backend/.env
+    environment:
+      DATABASE_URL: "${DATABASE_URL:-postgresql://app:app@db:5432/wbreport}"
+      BACKEND_PORT: "8000"
+      BACKEND_WORKERS: "4"
+      BACKEND_LOG_LEVEL: info
+    ports:
+      - "127.0.0.1:18000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - backend_uploads:/app/uploads
+      - backend_processed:/app/processed
+    restart: unless-stopped
+
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: wbreport
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: app
+    ports:
+      - "127.0.0.1:15432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB']
+      interval: 5s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+
+volumes:
+  backend_uploads:
+  backend_processed:
+  postgres_data:
+
+
+

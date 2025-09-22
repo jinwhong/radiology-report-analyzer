@@ -1,4 +1,5 @@
 import json
+import asyncio
 import logging
 from pathlib import Path
 from datetime import datetime
@@ -22,6 +23,18 @@ class ReportService:
         self.pdf_parser = pdf_parser
         self.upload_dir = settings.upload_dir
         self.processed_dir = settings.processed_dir
+
+    @staticmethod
+    def _write_report_backup(path: Path, report_data: Dict[str, Any]) -> None:
+        """Persist processed report JSON to disk from a worker thread."""
+        path.write_text(json.dumps(report_data, indent=2), encoding='utf-8')
+
+    @staticmethod
+    def _read_report_backup(path: Path) -> Dict[str, Any]:
+        """Load a processed report JSON file from disk in a worker thread."""
+        with open(path, 'r', encoding='utf-8') as handle:
+            return json.load(handle)
+
     
     async def process_pdf(
         self, 
@@ -32,31 +45,26 @@ class ReportService:
         """Process a PDF file and save the report data"""
         
         try:
-            # Parse the PDF
-            report_data = self.pdf_parser.process_pdf(str(file_path))
-            
-            # Add metadata
+            report_data = await asyncio.to_thread(self.pdf_parser.process_pdf, str(file_path))
+
             if "_metadata" not in report_data:
                 report_data["_metadata"] = {}
-            
+
             report_data["_metadata"].update({
                 "upload_timestamp": datetime.now().isoformat(),
                 "report_id": report_id,
                 "original_filename": original_filename,
-                "processing_version": "2.0"  # New version with refactored structure
+                "processing_version": "2.0"
             })
-            
-            # Save to database first
+
             from database.service import DatabaseService
-            db_report_id = await DatabaseService.save_report(report_data)
-            
-            # Save processed JSON as backup
+            await DatabaseService.save_report(report_data)
+
             json_path = self.processed_dir / f"{report_id}.json"
-            with open(json_path, "w") as f:
-                json.dump(report_data, f, indent=2)
-            
+            await asyncio.to_thread(self._write_report_backup, json_path, report_data)
+
             return report_data
-            
+
         except Exception as e:
             raise ProcessingError(f"Failed to process PDF: {str(e)}")
     
@@ -80,8 +88,7 @@ class ReportService:
             return None
         
         try:
-            with open(json_path, "r") as f:
-                return json.load(f)
+            return await asyncio.to_thread(self._read_report_backup, json_path)
         except Exception as e:
             raise ProcessingError(f"Failed to read report: {str(e)}")
     
@@ -122,8 +129,7 @@ class ReportService:
         
         for json_file in self.processed_dir.glob("*.json"):
             try:
-                with open(json_file, "r") as f:
-                    data = json.load(f)
+                data = await asyncio.to_thread(self._read_report_backup, json_file)
                 
                 metadata = data.get("_metadata", {})
                 patient = data.get("patient", {})
@@ -224,7 +230,7 @@ class ReportService:
         if file_exists:
             try:
                 logger.info(f"Attempting to delete JSON file: {json_path}", report_id=report_id)
-                json_path.unlink()
+                await asyncio.to_thread(json_path.unlink)
                 files_deleted += 1
                 logger.info(f"Successfully deleted JSON file: {json_path}", report_id=report_id)
             except Exception as e:
@@ -239,7 +245,7 @@ class ReportService:
         for pdf_file in pdf_files:
             try:
                 logger.info(f"Attempting to delete PDF file: {pdf_file}", report_id=report_id)
-                pdf_file.unlink()
+                await asyncio.to_thread(pdf_file.unlink)
                 files_deleted += 1
                 logger.info(f"Successfully deleted PDF file: {pdf_file}", report_id=report_id)
             except Exception as e:
@@ -281,9 +287,8 @@ class ReportService:
         
         # Save updated report to file system as backup
         json_path = self.processed_dir / f"{report_id}.json"
-        with open(json_path, "w") as f:
-            json.dump(report, f, indent=2)
-        
+        await asyncio.to_thread(self._write_report_backup, json_path, report)
+
         return report
     
     async def get_enhanced_report(self, report_id: str) -> Optional[Dict[str, Any]]:

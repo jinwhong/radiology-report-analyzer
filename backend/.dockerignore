@@ -1,0 +1,11 @@
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.venv/
+uploads/
+processed/
+wbreport.duckdb
+*.log
+.git
+scripts/*.pyc

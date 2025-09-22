@@ -1,4 +1,4 @@
-"""
+﻿"""
 Database connection management for PostgreSQL, SQLite, and DuckDB.
 """
 
@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import (
 )
 from sqlalchemy import create_engine, Engine
 from sqlalchemy.orm import sessionmaker, Session
-from sqlalchemy.pool import NullPool, QueuePool
+from sqlalchemy.pool import NullPool
 
 from app.config import settings
 from .models import Base
@@ -97,8 +97,7 @@ async def init_db() -> None:
                     db_url,
                     echo=settings.database_echo,
                     pool_size=settings.database_pool_size,
-                    max_overflow=settings.database_max_overflow,
-                    poolclass=QueuePool
+                    max_overflow=settings.database_max_overflow
                 )
             
             # Create async session factory
@@ -210,3 +209,4 @@ async def get_session() -> AsyncGenerator[Union[AsyncSession, AsyncSessionWrappe
 def is_database_configured() -> bool:
     """Check if database is configured and available."""
     return _engine is not None and settings.database_url is not None
+
