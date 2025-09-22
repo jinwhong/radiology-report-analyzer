@@ -162,9 +162,10 @@ class DatabaseMetricsMiddleware:
                 success=True
             )
         else:
+            exc_info = (exc_type, exc_val, exc_tb)
             self.logger.error(
                 f"Database operation failed: {self.operation_name}",
-                exc_info=True,
+                exc_info=exc_info,
                 operation=self.operation_name,
                 duration_seconds=duration,
                 success=False,
@@ -205,9 +206,10 @@ class LLMMetricsContext:
                 success=True
             )
         else:
+            exc_info = (exc_type, exc_val, exc_tb)
             self.logger.error(
                 f"LLM API call failed: {self.provider}/{self.operation}",
-                exc_info=True,
+                exc_info=exc_info,
                 provider=self.provider,
                 operation=self.operation,
                 duration_seconds=duration,

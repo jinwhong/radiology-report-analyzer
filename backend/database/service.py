@@ -10,6 +10,7 @@ from datetime import datetime
 
 from sqlalchemy import select, update, delete, and_, func
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import selectinload
 
 from .models import Entity, Translation
 from .connection import get_session, is_database_configured

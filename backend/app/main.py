@@ -18,6 +18,7 @@ from core.middleware import request_tracking_middleware, translation_metrics_mid
 from core.config_logger import log_comprehensive_configuration
 from api.routers import health_router, upload_router, reports_router, llm_router, ner_router, entities_router
 from database import init_db, close_db
+from app.dependencies import get_translation_queue_service
 
 
 # Configure enhanced structured logging
@@ -45,12 +46,16 @@ async def lifespan(app: FastAPI):
             # Continue without database - JSON files will still work
     else:
         logger.info("📂 Using JSON file storage (no database configured)")
-    
+
+    # Start translation queue workers
+    translation_queue = get_translation_queue_service()
+    await translation_queue.start()
+
     logger.info("🚀 Radiology Report Analyzer API startup complete!")
     logger.info("📍 API Documentation available at: /docs")
-    
+
     yield
-    
+
     # Shutdown
     logger.info("🛑 Shutting down Radiology Report Analyzer API")
     
@@ -66,6 +71,12 @@ async def lifespan(app: FastAPI):
     if settings.database_url:
         await close_db()
         logger.info("✅ Database connections closed")
+
+    # Stop translation queue
+    try:
+        await translation_queue.stop()
+    except Exception as exc:
+        logger.warning("Failed to stop translation queue", error=str(exc))
 
 
 # Create FastAPI application

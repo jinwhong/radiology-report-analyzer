@@ -24,8 +24,10 @@ from services.llm.service import llm_service
 from app.dependencies import (
     get_report_service,
     get_translation_service,
-    get_impression_service
+    get_impression_service,
+    get_translation_queue_service
 )
+from services.llm.translation_queue import TranslationQueue
 
 # Langfuse imports for tracing (SDK v3)
 try:
@@ -81,7 +83,8 @@ async def translate_report(
     report_id: str,
     request: TranslationRequest = TranslationRequest(),
     report_service: ReportService = Depends(get_report_service),
-    translation_service: DatabaseEnhancedTranslationService = Depends(get_translation_service)
+    translation_service: DatabaseEnhancedTranslationService = Depends(get_translation_service),
+    translation_queue: TranslationQueue = Depends(get_translation_queue_service)
 ) -> TranslationResponse:
     """Translate medical findings to patient-friendly language"""
     difficulty_threshold = request.difficulty_threshold or settings.entity_difficulty_threshold
@@ -99,13 +102,33 @@ async def translate_report(
                     "endpoint": "/translate"
                 }
             )
-            return await _translate_report_impl(
-                report_id, difficulty_threshold, request, report_service, translation_service
+            async def job() -> TranslationResponse:
+                return await _translate_report_impl(
+                    report_id,
+                    difficulty_threshold,
+                    request,
+                    report_service,
+                    translation_service
+                )
+
+            return await translation_queue.enqueue(
+                job,
+                description=f"translate-report:{report_id}"
             )
     else:
         # Fallback when Langfuse is not available
-        return await _translate_report_impl(
-            report_id, difficulty_threshold, request, report_service, translation_service
+        async def job() -> TranslationResponse:
+            return await _translate_report_impl(
+                report_id,
+                difficulty_threshold,
+                request,
+                report_service,
+                translation_service
+            )
+
+        return await translation_queue.enqueue(
+            job,
+            description=f"translate-report:{report_id}"
         )
 
 

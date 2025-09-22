@@ -56,6 +56,8 @@ class Settings(BaseSettings):
     llm_temperature: float = 1
     llm_max_tokens: int = 1000
     llm_timeout: int = 30
+    translation_queue_workers: int = 2
+    translation_queue_maxsize: int = 50
 
     # Models
     openai_model: str = "gpt-4o-mini"  # "gpt-4-turbo-preview"
