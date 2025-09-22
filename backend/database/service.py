@@ -2,14 +2,14 @@
 Database service layer for entity and translation operations.
 """
 
+import asyncio
 import logging
 from typing import List, Optional, Dict, Any
 from uuid import UUID, uuid4
 from datetime import datetime
 
-from sqlalchemy import select, update, delete, and_
+from sqlalchemy import select, update, delete, and_, func
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import selectinload
 
 from .models import Entity, Translation
 from .connection import get_session, is_database_configured
@@ -914,28 +914,38 @@ class DatabaseService:
                 # Step 1: Check which entities will be orphaned BEFORE deleting associations
                 orphaned_entities = []
                 for entity in associated_entities:
-                    # Count how many reports this entity is linked to
-                    remaining_links_stmt = select(ReportEntity).where(ReportEntity.entity_id == entity.id)
-                    remaining_result = await session.execute(remaining_links_stmt)
-                    all_links = remaining_result.scalars().all()
-                    
-                    # If this entity is only linked to the current report, it will be orphaned
-                    if len(all_links) == 1:
+                    remaining_links_stmt = (
+                        select(func.count())
+                        .select_from(ReportEntity)
+                        .where(ReportEntity.entity_id == entity.id)
+                    )
+                    remaining_count = await session.execute(remaining_links_stmt)
+                    link_count = remaining_count.scalar_one()
+
+                    if link_count == 1:
                         orphaned_entities.append(entity)
                 
                 # Step 2: Delete ReportEntity associations using bulk delete
                 delete_associations_stmt = delete(ReportEntity).where(ReportEntity.report_id == report_uuid)
                 associations_result = await session.execute(delete_associations_stmt)
+                await session.flush()
+
                 associations_deleted = associations_result.rowcount
+                if associations_deleted is None or associations_deleted < 0:
+                    associations_deleted = len(associated_entities)
                 
                 # Step 3: Delete the Report record
-                session.delete(report)
+                delete_report = session.delete(report)
+                if asyncio.iscoroutine(delete_report):
+                    await delete_report
                 
                 # Step 4: Clean up orphaned entities (entities with no remaining reports)
                 orphaned_entities_cleaned = 0
                 for entity in orphaned_entities:
                     # Delete the orphaned entity (translations will cascade delete due to relationship)
-                    session.delete(entity)
+                    delete_entity = session.delete(entity)
+                    if asyncio.iscoroutine(delete_entity):
+                        await delete_entity
                     orphaned_entities_cleaned += 1
                     logger.debug(
                         "Cleaned up orphaned entity",
