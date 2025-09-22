@@ -13,7 +13,9 @@ from .report import (
 from .upload import (
     UploadResponse,
     ReprocessResponse,
-    DeleteResponse
+    DeleteResponse,
+    BatchUploadItem,
+    BatchUploadResponse
 )
 
 from .llm import (
@@ -56,6 +58,8 @@ __all__ = [
     "UploadResponse",
     "ReprocessResponse",
     "DeleteResponse",
+    "BatchUploadItem",
+    "BatchUploadResponse",
     
     # LLM schemas
     "TranslationRequest",

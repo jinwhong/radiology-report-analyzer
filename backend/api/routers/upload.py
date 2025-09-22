@@ -1,13 +1,24 @@
 import uuid
 import asyncio
 from pathlib import Path
+from typing import List
 
 import aiofiles
-from fastapi import APIRouter, File, UploadFile, Depends
+from fastapi import APIRouter, File, UploadFile, Depends, HTTPException
 
 from app.config import settings
-from api.schemas import UploadResponse, ReprocessResponse, DeleteResponse
-from core.exceptions import InvalidFileFormatError, ProcessingError, FileNotFoundError
+from api.schemas import (
+    UploadResponse,
+    ReprocessResponse,
+    DeleteResponse,
+    BatchUploadResponse,
+    BatchUploadItem
+)
+from core.exceptions import (
+    InvalidFileFormatError,
+    ProcessingError,
+    FileNotFoundError
+)
 from services.report_service import ReportService
 from app.dependencies import get_report_service
 
@@ -19,18 +30,24 @@ router = APIRouter(
 UPLOAD_CHUNK_SIZE = 1024 * 1024  # 1MB
 
 
-@router.post("", response_model=UploadResponse)
-async def upload_pdf(
-    file: UploadFile = File(...),
-    report_service: ReportService = Depends(get_report_service)
+async def _process_upload_file(
+    file: UploadFile,
+    report_service: ReportService
 ) -> UploadResponse:
-    """Upload and process a PDF file"""
+    """Shared implementation for processing a single uploaded PDF."""
 
-    if not file.filename.lower().endswith(".pdf"):
-        raise InvalidFileFormatError("Only PDF files are allowed")
+    if not file.filename:
+        raise InvalidFileFormatError("Filename is required")
+
+    original_filename = file.filename
+    file_extension = Path(original_filename).suffix.lower()
+    allowed_extensions = {ext.lower() for ext in settings.allowed_extensions}
+    if file_extension not in allowed_extensions:
+        raise InvalidFileFormatError(
+            f"Only the following extensions are allowed: {', '.join(settings.allowed_extensions)}"
+        )
 
     report_id = str(uuid.uuid4())
-    file_extension = Path(file.filename).suffix
     saved_filename = f"{report_id}{file_extension}"
     file_path = settings.upload_dir / saved_filename
 
@@ -41,11 +58,13 @@ async def upload_pdf(
                 chunk = await file.read(UPLOAD_CHUNK_SIZE)
                 if not chunk:
                     break
+
                 projected_size = total_bytes + len(chunk)
                 if projected_size > settings.max_upload_size:
                     raise InvalidFileFormatError(
                         f"File size exceeds maximum allowed size of {settings.max_upload_size / 1024 / 1024}MB"
                     )
+
                 await buffer.write(chunk)
                 total_bytes = projected_size
     except InvalidFileFormatError:
@@ -63,14 +82,14 @@ async def upload_pdf(
         await report_service.process_pdf(
             file_path=file_path,
             report_id=report_id,
-            original_filename=file.filename
+            original_filename=original_filename
         )
 
         return UploadResponse(
             success=True,
             message="PDF processed successfully",
             report_id=report_id,
-            filename=file.filename
+            filename=original_filename
         )
 
     except InvalidFileFormatError:
@@ -81,6 +100,85 @@ async def upload_pdf(
         if file_path.exists():
             await asyncio.to_thread(file_path.unlink)
         raise ProcessingError(f"Error processing PDF: {str(exc)}")
+
+
+@router.post("", response_model=UploadResponse)
+async def upload_pdf(
+    file: UploadFile = File(...),
+    report_service: ReportService = Depends(get_report_service)
+) -> UploadResponse:
+    """Upload and process a PDF file"""
+
+    return await _process_upload_file(file, report_service)
+
+
+@router.post("/batch", response_model=BatchUploadResponse)
+async def upload_pdf_batch(
+    files: List[UploadFile] = File(...),
+    report_service: ReportService = Depends(get_report_service)
+) -> BatchUploadResponse:
+    """Upload and process multiple PDF files in a single batch."""
+
+    if not files:
+        raise InvalidFileFormatError("At least one PDF file must be provided")
+
+    if len(files) > settings.upload_batch_max_files:
+        raise InvalidFileFormatError(
+            f"Cannot upload more than {settings.upload_batch_max_files} files in a single batch"
+        )
+
+    batch_id = str(uuid.uuid4())
+    concurrency_limit = max(1, settings.upload_batch_concurrency)
+    semaphore = asyncio.Semaphore(concurrency_limit)
+
+    async def _process(file: UploadFile) -> BatchUploadItem:
+        upload_name = file.filename or "unknown.pdf"
+        async with semaphore:
+            try:
+                response = await _process_upload_file(file, report_service)
+                return BatchUploadItem(
+                    filename=response.filename,
+                    success=True,
+                    report_id=response.report_id,
+                    message=response.message,
+                    error=None
+                )
+            except HTTPException as exc:
+                return BatchUploadItem(
+                    filename=upload_name,
+                    success=False,
+                    report_id=None,
+                    message="Upload failed",
+                    error=str(exc.detail if hasattr(exc, "detail") else exc)
+                )
+            except Exception as exc:
+                return BatchUploadItem(
+                    filename=upload_name,
+                    success=False,
+                    report_id=None,
+                    message="Upload failed",
+                    error=str(exc)
+                )
+
+    results = await asyncio.gather(*(_process(upload_file) for upload_file in files))
+
+    success_count = sum(1 for item in results if item.success)
+    failure_count = len(results) - success_count
+    batch_success = failure_count == 0
+    summary_message = (
+        f"Processed {success_count} of {len(results)} files successfully"
+        if results else "No files were processed"
+    )
+
+    return BatchUploadResponse(
+        batch_id=batch_id,
+        success=batch_success,
+        message=summary_message,
+        total_files=len(results),
+        success_count=success_count,
+        failure_count=failure_count,
+        results=results
+    )
 
 
 @router.post("/{report_id}/reprocess", response_model=ReprocessResponse)

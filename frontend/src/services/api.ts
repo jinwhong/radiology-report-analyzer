@@ -149,11 +149,48 @@ export interface UploadResponse {
   filename?: string;
 }
 
+export interface BatchUploadItem {
+  filename: string;
+  success: boolean;
+  report_id?: string;
+  message: string;
+  error?: string;
+}
+
+export interface BatchUploadResponse {
+  batch_id: string;
+  success: boolean;
+  message: string;
+  total_files: number;
+  success_count: number;
+  failure_count: number;
+  results: BatchUploadItem[];
+}
+
 export const uploadPDF = async (file: File): Promise<UploadResponse> => {
   const formData = new FormData();
   formData.append('file', file);
 
   const response = await api.post('/upload', formData, {
+    headers: {
+      'Content-Type': 'multipart/form-data',
+    },
+  });
+
+  return response.data;
+};
+
+export const uploadPDFBatch = async (files: File[]): Promise<BatchUploadResponse> => {
+  if (!files.length) {
+    throw new Error('No files provided for upload');
+  }
+
+  const formData = new FormData();
+  files.forEach((file) => {
+    formData.append('files', file);
+  });
+
+  const response = await api.post('/upload/batch', formData, {
     headers: {
       'Content-Type': 'multipart/form-data',
     },

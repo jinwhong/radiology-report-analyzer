@@ -46,6 +46,8 @@ class Settings(BaseSettings):
     # File limits
     max_upload_size: int = 10 * 1024 * 1024  # 10MB
     allowed_extensions: List[str] = [".pdf"]
+    upload_batch_max_files: int = 1000
+    upload_batch_concurrency: int = 30
 
     # LLM Configuration
     openai_api_key: Optional[str] = None
