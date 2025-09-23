@@ -1,4 +1,4 @@
-# LLM 번역 API 통합 가이드
+﻿# LLM 번역 API 통합 가이드
 
 이 문서는 백엔드의 `/llm` 네임스페이스와 `/upload` 네임스페이스를 활용해 방사선 판독 보고서를 업로드하고 번역·분석하는 방법을 한글로 정리한 자료입니다. 다른 백엔드나 자동화 스크립트에서 이 기능을 재사용하려는 팀을 대상으로 합니다.
 
@@ -43,7 +43,7 @@
 4. 미번역 보고서는 `POST /llm/translate/{report_id}` (또는 `POST /llm/enhance/{report_id}`) 호출
 5. 필요 시 `entity_translations`를 자체 용어집에 저장하거나, `POST /llm/update-translations`로 보정값을 반영
 
-아래 섹션에서는 엔드포인트별 세부 사항과 예시를 제공합니다.
+아래 섹션에서는 엔드포인트별 세부 사항과 요청/응답 예시를 제공합니다.
 
 ## 업로드 API
 
@@ -51,7 +51,7 @@
 
 - **파일**: `multipart/form-data`, 필드 이름 `file`
 - **설명**: 단일 PDF를 업로드하고 즉시 파싱합니다 (`backend/api/routers/upload.py:44`).
-- **응답**: `UploadResponse` (`backend/api/schemas/upload.py:6`)
+- **응답 모델**: `UploadResponse` (`backend/api/schemas/upload.py:6`)
 
 ```bash
 curl -X POST http://localhost:8000/upload \
@@ -67,6 +67,8 @@ curl -X POST http://localhost:8000/upload \
 }
 ```
 
+응답은 업로드 성공 여부(`success`), 저장된 보고서 ID(`report_id`), 원본 파일명(`filename`)을 포함합니다.
+
 ### `POST /upload/batch`
 
 - **파일**: `multipart/form-data`, 필드 이름 `files`를 여러 번 반복
@@ -75,7 +77,7 @@ curl -X POST http://localhost:8000/upload \
   - 첨부된 파일이 없으면 400 (InvalidFileFormatError)
   - 파일 수가 `upload_batch_max_files` 초과 시 400
   - 업로드 중 파일 크기가 `max_upload_size`를 넘으면 해당 파일만 실패 처리 후 삭제
-- **응답**: `BatchUploadResponse` (`backend/api/schemas/upload.py:38`)
+- **응답 모델**: `BatchUploadResponse` (`backend/api/schemas/upload.py:38`)
 
 ```bash
 curl -X POST http://localhost:8000/upload/batch \
@@ -110,6 +112,8 @@ curl -X POST http://localhost:8000/upload/batch \
 }
 ```
 
+`results` 배열에서 파일별 성공 여부와 `report_id`를 확인하고, `failure_count`가 0이 아닐 경우 실패 사유(`error`)를 참고합니다.
+
 ### 업로드 후 처리
 
 - 각 파일은 업로드 디렉터리에 저장된 뒤 `ReportService.process_pdf`로 파싱됩니다.
@@ -132,10 +136,19 @@ curl -X POST http://localhost:8000/upload/batch \
 
 - **파일 참조**: `backend/api/routers/llm.py:57`
 - **응답 모델**: `LLMStatusResponse` (`backend/api/schemas/llm.py:138`)
-- **주요 필드**:
-  - `configured`: 필수 환경 값이 준비됐는지
-  - `available_providers`: 사용 가능한 LLM 공급자 목록
-  - `service_status`: 공급자별 헬스 체크 결과
+
+```json
+{
+  "configured": true,
+  "available_providers": ["openai"],
+  "service_status": {
+    "openai": true,
+    "anthropic": false
+  }
+}
+```
+
+LLM 설정이 정상인지(`configured`), 어떤 공급자가 사용 가능한지(`available_providers`), 각 공급자의 헬스 상태(`service_status`)를 반환합니다.
 
 ### `POST /llm/translate/{report_id}`
 
@@ -157,12 +170,68 @@ curl -X POST http://localhost:8000/llm/translate/123e4567 \
   -d '{"difficulty_threshold": 7}'
 ```
 
+```json
+{
+  "success": true,
+  "translated_findings": {
+    "brain": [
+      {
+        "original_description": "No acute intracranial abnormality",
+        "patient_friendly_description": "뇌 스캔에서 급성 이상이 보이지 않습니다",
+        "key_points": ["뇌출혈 징후 없음", "종양 소견 없음"],
+        "severity_explanation": null,
+        "confidence": 0.95,
+        "provider_used": "openai"
+      }
+    ]
+  },
+  "provider_used": "openai",
+  "from_cache": false,
+  "translation_metadata": {
+    "cached": false,
+    "timestamp": "2025-02-18T12:34:56.123456"
+  },
+  "entity_translations": {
+    "intracranial abnormality": "두개강 안의 이상"
+  },
+  "difficulty_threshold_used": 7
+}
+```
+
+성공 시 번역된 영역별 `translated_findings`, 사용한 공급자(`provider_used`), 캐시 여부(`from_cache`), 엔터티 번역 사전(`entity_translations`)이 포함됩니다.
+
 ### `POST /llm/analyze/{report_id}`
 
 - **파일 참조**: `backend/api/routers/llm.py:226`
 - **설명**: `impressions` 배열을 분석해 권장 추적 조치, 긴급도, 주요 발견사항을 생성합니다.
 - **응답 모델**: `ImpressionAnalysisResponse` (`backend/api/schemas/llm.py:80`)
-- **캐시**: 이미 `enhanced_impressions`가 저장돼 있으면 캐시 결과 반환
+
+```json
+{
+  "success": true,
+  "enhanced_impressions": [
+    {
+      "original_text": "Small pulmonary nodule",
+      "enhanced_text": "작은 폐 결절이 발견되었습니다",
+      "requires_follow_up": true,
+      "urgency_level": "medium",
+      "follow_up_timeframe": "3-6 months",
+      "follow_up_type": "CT scan",
+      "key_findings": ["4mm nodule in right upper lobe"],
+      "recommendations": ["Follow-up CT in 3-6 months"]
+    }
+  ],
+  "analysis_summary": {
+    "total_impressions": 1,
+    "follow_up_required": 1,
+    "critical_findings": 0
+  },
+  "provider_used": "openai",
+  "from_cache": false
+}
+```
+
+분석 결과(`enhanced_impressions`)와 요약 통계(`analysis_summary`)가 제공되며, 이미 저장된 분석이 있다면 `from_cache`가 `true`입니다.
 
 ### `POST /llm/enhance/{report_id}`
 
@@ -171,16 +240,62 @@ curl -X POST http://localhost:8000/llm/translate/123e4567 \
 - **입력 본문**: `TranslationRequest`와 동일
 - **응답 모델**: `EnhancementResponse` (`backend/api/schemas/llm.py:113`)
 
+```json
+{
+  "success": true,
+  "report_id": "123e4567-e89b-12d3-a456-426614174000",
+  "enhanced_report": {
+    "translated_findings": { ... },
+    "enhanced_impressions": [ ... ],
+    "_metadata": {
+      "translation_timestamp": "2025-02-18T12:34:56.123456",
+      "analysis_timestamp": "2025-02-18T12:35:10.000000",
+      "llm_provider": "openai",
+      "difficulty_threshold": 6
+    }
+  },
+  "enhancement_summary": {
+    "translation_added": true,
+    "impression_analysis_added": true,
+    "critical_findings": 0
+  },
+  "llm_provider_used": "openai",
+  "from_cache": false
+}
+```
+
+전체 보고서 스냅샷(`enhanced_report`)과 요약(`enhancement_summary`)을 한 번에 반환합니다.
+
 ### `GET /llm/translation-status/{report_id}`
 
 - **파일 참조**: `backend/api/routers/llm.py:388`
-- **설명**: 특정 보고서에 번역이 존재하는지, 언제 수행됐는지, 어떤 공급자가 사용됐는지 확인합니다.
 - **응답 모델**: `TranslationStatusResponse` (`backend/api/schemas/llm.py:171`)
+
+```json
+{
+  "has_translation": true,
+  "translated_findings": { "brain": [ ... ] },
+  "translation_timestamp": "2025-02-18T12:34:56.123456",
+  "provider_used": "openai"
+}
+```
+
+번역 존재 여부(`has_translation`), 저장된 번역, 타임스탬프, 공급자를 확인할 수 있습니다.
 
 ### `GET /llm/translation-prompt/{report_id}`
 
 - **파일 참조**: `backend/api/routers/llm.py:356`
-- **설명**: 현재 사용 중인 단일/배치 번역 프롬프트 템플릿을 확인합니다. 주로 개발/디버깅 용도입니다.
+- **응답 모델**: `TranslationPromptResponse` (`backend/api/schemas/llm.py:156`)
+
+```json
+{
+  "prompt_version": "1.0",
+  "single_prompt": "Translate this medical finding...",
+  "batch_prompt": "Translate these medical findings..."
+}
+```
+
+개발·디버깅을 위해 현재 사용 중인 단일/배치 프롬프트를 확인할 수 있습니다.
 
 ### `POST /llm/update-translations`
 
@@ -197,7 +312,19 @@ curl -X POST http://localhost:8000/llm/translate/123e4567 \
 }
 ```
 
-- **응답**: `UpdateTranslationsResponse` (성공/실패 수, 오류 목록 포함)
+- **응답 모델**: `UpdateTranslationsResponse` (`backend/api/schemas/llm.py:202`)
+
+```json
+{
+  "success": true,
+  "entities_updated": 2,
+  "entities_created": 0,
+  "total_processed": 2,
+  "errors": []
+}
+```
+
+성공 여부와 갱신·생성된 엔터티 수, 실패 목록(`errors`)을 제공합니다.
 
 ## 다량 번역 자동화 예시
 
