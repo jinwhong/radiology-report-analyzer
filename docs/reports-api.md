@@ -14,6 +14,7 @@
 | --- | --- | --- |
 | GET | `/reports` | 처리된 보고서 목록 조회 |
 | GET | `/reports/{report_id}` | 특정 보고서 원본 데이터 조회 |
+| GET | `/reports/{report_id}/metadata` | 특정 보고서 메타데이터 조회 |
 | GET | `/reports/{report_id}/pdf` | 업로드한 원본 PDF 파일 다운로드 |
 | GET | `/reports/{report_id}/enhanced` | 번역/분석이 포함된 강화 보고서 조회 |
 | POST | `/reports/{report_id}/export-pdf` | 환자 친화형 PDF 생성 및 다운로드 |
@@ -54,6 +55,35 @@
 - **설명**: 업로드 후 파싱된 원본 보고서 JSON을 반환합니다.
 - **응답**: 전체 보고서 딕셔너리
 - **에러**: 보고서가 없으면 404 (`FileNotFoundError`)
+
+## GET `/reports/{report_id}/metadata`
+
+- **설명**: 특정 보고서의 메타데이터를 조회합니다. `GET /reports`의 단일 항목과 유사하지만, 원본 파일의 전체 메타데이터를 포함하는 `metadata` 필드가 추가됩니다.
+- **응답 모델**: `ReportMetadataResponse`
+- **에러**: 보고서가 없으면 404 (`FileNotFoundError`)
+
+```json
+{
+  "id": "123e4567-e89b-12d3-a456-426614174000",
+  "filename": "report_a.pdf",
+  "patient_name": "Jane Doe",
+  "patient_dob": "1978-06-12",
+  "patient_gender": "F",
+  "exam_date": "2024-12-01",
+  "upload_timestamp": "2024-12-15T10:20:30",
+  "total_findings": 4,
+  "has_translation": true,
+  "has_analysis": true,
+  "has_entities": true,
+  "metadata": {
+    "report_id": "123e4567-e89b-12d3-a456-426614174000",
+    "upload_timestamp": "2024-12-15T10:20:30.000Z",
+    "original_filename": "report_a.pdf",
+    "source_file": "/path/to/uploads/123e4567-e89b-12d3-a456-426614174000.pdf",
+    "processing_version": "1.0"
+  }
+}
+```
 
 ## GET `/reports/{report_id}/pdf`
 
