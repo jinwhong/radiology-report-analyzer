@@ -130,6 +130,7 @@ class PDFParser:
         patient_info = {
             "name": None,
             "dob": None,
+            "gender": None,
             "mrn": None
         }
         
@@ -157,6 +158,17 @@ class PDFParser:
             match = re.search(pattern, text, re.IGNORECASE)
             if match:
                 patient_info["dob"] = match.group(1).strip()
+                break
+        
+        # Extract Gender - handle various formats
+        gender_patterns = [
+            r"Sex:\s*(Male|Female|M|F)",
+            r"Gender:\s*(Male|Female|M|F)",
+        ]
+        for pattern in gender_patterns:
+            match = re.search(pattern, text, re.IGNORECASE)
+            if match:
+                patient_info["gender"] = match.group(1).strip()
                 break
         
         # Extract MRN/ID - handle various formats

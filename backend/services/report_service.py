@@ -106,7 +106,7 @@ class ReportService:
             filename=filename,
             patient_name=patient.get("name"),
             patient_dob=patient.get("dob"),
-            patient_gender=patient.get("sex") or patient.get("gender"),
+            patient_gender=patient.get("gender"),
             exam_date=exam.get("date"),
             upload_timestamp=upload_timestamp,
             total_findings=summary.get("total_findings", 0),
