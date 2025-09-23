@@ -365,7 +365,7 @@ db-reset:
 # Clean database files only (silent operation)
 db-clean:
 	@echo "🧹 Cleaning database files..."
-	cd backend && rm -f wbreport.db wbreport.db-journal wbreport.duckdb
+	cd backend && rm -f wbreport.db wbreport.db-journal
 	@echo "✅ Database files cleaned!"
 
 # Clean Langfuse Docker volumes and data

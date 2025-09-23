@@ -117,6 +117,9 @@ BACKEND_CORS_ORIGINS=["http://localhost:3000"]
 OPENAI_API_KEY=your_openai_api_key_here
 ANTHROPIC_API_KEY=your_anthropic_api_key_here
 DEFAULT_LLM_PROVIDER=openai
+LLM_REQUESTS_PER_MINUTE=180
+LLM_REQUESTS_PER_DAY=5000
+LLM_TOKENS_PER_MINUTE=90000
 
 # Logging
 LOG_LEVEL=INFO
@@ -282,7 +285,7 @@ The architecture supports adding metrics:
 ### Security Considerations
 
 - API authentication (planned)
-- Rate limiting (planned)
+- Rate limiting with configurable RPM/RPD/TPM guards for LLM calls
 - Input sanitization
 - File upload validation
 - Secure API key storage

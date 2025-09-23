@@ -6,6 +6,7 @@ from app.config import settings
 from services.llm.base import LLMConfig, LLMProvider, LLMProviderBase, LLMResponse
 from services.llm.providers import OpenAIProvider, AnthropicProvider
 from services.llm.cost_calculator import calculate_cost, format_cost_summary, estimate_prompt_tokens
+from services.llm.rate_limiter import LLMRateLimiter
 from core.exceptions import ConfigurationError, LLMServiceError
 
 # Langfuse imports for span management at LLM call level
@@ -24,7 +25,13 @@ class LLMService:
     def __init__(self):
         self.providers: Dict[str, LLMProviderBase] = {}
         self._initialize_providers()
-        
+
+        self.rate_limiter = LLMRateLimiter(
+            requests_per_minute=settings.llm_requests_per_minute,
+            requests_per_day=settings.llm_requests_per_day,
+            tokens_per_minute=settings.llm_tokens_per_minute,
+        )
+
         # Initialize Langfuse client
         self.langfuse = None
         if LANGFUSE_AVAILABLE:
@@ -130,7 +137,10 @@ class LLMService:
             f"~{total_estimated_tokens:,} estimated input tokens "
             f"(prompt: {prompt_tokens:,}, system: {system_tokens:,})"
         )
-        
+
+        token_budget = total_estimated_tokens + (provider.config.max_tokens or 0)
+        await self.rate_limiter.acquire(token_budget)
+
         try:
             # Add Langfuse span management around the actual LLM call
             if self.langfuse:

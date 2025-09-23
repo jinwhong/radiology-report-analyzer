@@ -32,27 +32,19 @@ This is a Radiology Report Analyzer that processes PDF radiology reports and pro
 - Uses React Scripts 5.0.1 with TypeScript 4.9.5
 
 ### Database Storage Options
-The application supports four database scenarios:
+The backend runs against PostgreSQL by default, with SQLite available for lightweight local experimentation.
 
-1. **DuckDB Only**: Columnar analytics database, ideal for data analysis workloads
-   - URL format: `duckdb:///./wbreport.duckdb`
-   - Best for: Analytics, reporting, data science workflows
-   - Benefits: Fast analytical queries, efficient storage
+- **PostgreSQL (recommended)**
+  - URL format: `postgresql://user:password@localhost:5432/wbreport`
+  - Use for production deployments and any scenario requiring concurrency and durability.
 
-2. **PostgreSQL Only**: Production-grade relational database
-   - URL format: `postgresql://user:password@localhost:5432/wbreport`
-   - Best for: Production environments, concurrent access
-   - Benefits: ACID compliance, scalability, robust feature set
+- **SQLite (optional)**
+  - URL format: `sqlite:///./wbreport.db`
+  - Handy for quick local testing when you do not want to run PostgreSQL.
 
-3. **SQLite Only**: Lightweight file-based database
-   - URL format: `sqlite:///./wbreport.db`
-   - Best for: Local development, simple deployments
-   - Benefits: Zero configuration, embedded, portable
-
-4. **Fallback (File Storage)**: JSON files in `processed/` directory
-   - No database URL configured
-   - Best for: Simple setups, debugging, minimal dependencies
-   - Benefits: Human-readable, version controllable
+- **Fallback (file storage)**
+  - Leave `DATABASE_URL` unset to store processed reports as JSON files in `processed/`.
+  - Intended only for simple demos or debugging.
 
 ### Data Flow
 1. PDF uploaded via frontend → Backend stores in `uploads/`
@@ -151,7 +143,6 @@ ANTHROPIC_API_KEY=your_key_here
 # Database Configuration - Choose ONE of the four scenarios:
 
 # Scenario 1: DuckDB Only (Recommended for analytics workloads)
-# DATABASE_URL=duckdb:///./wbreport.duckdb
 
 # Scenario 2: PostgreSQL Only (Production databases)
 # DATABASE_URL=postgresql://user:password@localhost:5432/wbreport
@@ -328,8 +319,6 @@ npm test -- --watchAll=false   # Run once and exit
 - SQLAlchemy 2.0+ - Database ORM with async support
 - AsyncPG 0.29.0+ - PostgreSQL async driver
 - AIOSQLite 0.19.0+ - SQLite async driver
-- DuckDB 0.9.0+ - DuckDB database engine
-- DuckDB-Engine 0.9.0+ - DuckDB SQLAlchemy integration
 - Alembic 1.13.0+ - Database migrations
 - Pytest - Testing framework (dev)
 - Black, isort, flake8, mypy - Code quality tools (dev)

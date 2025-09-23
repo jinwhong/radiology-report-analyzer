@@ -56,6 +56,9 @@ class Settings(BaseSettings):
     llm_temperature: float = 1
     llm_max_tokens: int = 1000
     llm_timeout: int = 30
+    llm_requests_per_minute: Optional[int] = None
+    llm_requests_per_day: Optional[int] = None
+    llm_tokens_per_minute: Optional[int] = None
     translation_queue_workers: int = 2
     translation_queue_maxsize: int = 50
 
@@ -84,12 +87,13 @@ class Settings(BaseSettings):
         """Detect database type from URL"""
         if not self.database_url:
             return None
-        if self.database_url.startswith("postgresql"):
+
+        if self.database_url.startswith(("postgresql", "postgresql+asyncpg")):
             return "postgresql"
-        elif self.database_url.startswith("sqlite"):
+
+        if self.database_url.startswith(("sqlite", "sqlite+aiosqlite")):
             return "sqlite"
-        elif self.database_url.startswith("duckdb"):
-            return "duckdb"
+
         return None
 
     # Logging
