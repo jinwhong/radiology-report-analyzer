@@ -103,7 +103,7 @@ class Settings(BaseSettings):
     # Langfuse Configuration
     langfuse_public_key: Optional[str] = None
     langfuse_secret_key: Optional[str] = None
-    langfuse_host: str = "http://localhost:3000"
+    langfuse_host: str = "http://localhost:3100"
 
     model_config = SettingsConfigDict(
         env_file=".env", env_file_encoding="utf-8", case_sensitive=False, extra="ignore"
