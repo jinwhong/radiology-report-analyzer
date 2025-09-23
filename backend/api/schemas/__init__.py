@@ -7,7 +7,8 @@ from .report import (
     Summary,
     Metadata,
     RadiologyReport,
-    ReportListItem
+    ReportListItem,
+    ReportMetadataResponse
 )
 
 from .upload import (
@@ -53,6 +54,7 @@ __all__ = [
     "Metadata",
     "RadiologyReport",
     "ReportListItem",
+    "ReportMetadataResponse",
     
     # Upload schemas
     "UploadResponse",

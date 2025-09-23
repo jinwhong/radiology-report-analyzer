@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import FileResponse, Response
 
 from app.config import settings
-from api.schemas import ReportListItem, RadiologyReport
+from api.schemas import ReportListItem, RadiologyReport, ReportMetadataResponse
 from api.schemas.pdf import PDFExportRequest, PDFExportResponse
 from core.exceptions import FileNotFoundError
 from services.report_service import ReportService
@@ -25,6 +25,18 @@ async def get_reports(
 ) -> List[ReportListItem]:
     """Get list of all processed reports"""
     return await report_service.get_all_reports()
+
+
+@router.get("/{report_id}/metadata", response_model=ReportMetadataResponse)
+async def get_report_metadata(
+    report_id: str,
+    report_service: ReportService = Depends(get_report_service)
+) -> ReportMetadataResponse:
+    """Get metadata for a specific report"""
+    metadata = await report_service.get_report_metadata(report_id)
+    if not metadata:
+        raise FileNotFoundError(f"Report not found: {report_id}")
+    return metadata
 
 
 @router.get("/{report_id}")

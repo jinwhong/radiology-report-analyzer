@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
-import { getReport, getReportPdfUrl, RadiologyReport, exportPatientFriendlyPDF, getPDFExportInfo, PDFExportResponse } from '../services/api';
+import { getReport, getReportPdfUrl, RadiologyReport, exportPatientFriendlyPDF, getPDFExportInfo, PDFExportResponse, getReportMetadata, ReportMetadataResponse } from '../services/api';
 import PDFExportModal from './PDFExportModal';
 import ReportEntitiesViewer from './ReportEntitiesViewer';
 import './ReportViewer.css';
@@ -19,12 +19,34 @@ const ReportViewer: React.FC = () => {
   });
   const [expandedRegions, setExpandedRegions] = useState<{ [key: string]: boolean }>({});
   const [pdfExportInfo, setPdfExportInfo] = useState<PDFExportResponse | null>(null);
+  const [metadata, setMetadata] = useState<ReportMetadataResponse | null>(null);
+  const [metadataError, setMetadataError] = useState<string | null>(null);
   const [exportingPDF, setExportingPDF] = useState(false);
   const [showExportModal, setShowExportModal] = useState(false);
   const [exportOptions, setExportOptions] = useState({
     anonymize_patient_info: false,
     include_original_findings: false
   });
+
+  const formatDateTime = (value?: string | Date | null) => {
+    if (!value) {
+      return 'N/A';
+    }
+
+    if (typeof value === 'string') {
+      const parsed = new Date(value);
+      if (Number.isNaN(parsed.getTime())) {
+        return value;
+      }
+      return parsed.toLocaleString();
+    }
+
+    if (Number.isNaN(value.getTime())) {
+      return 'N/A';
+    }
+
+    return value.toLocaleString();
+  };
 
   useEffect(() => {
     if (reportId) {
@@ -35,27 +57,49 @@ const ReportViewer: React.FC = () => {
   const loadReport = async (id: string) => {
     try {
       setLoading(true);
-      const data = await getReport(id);
+      setError(null);
+      setMetadata(null);
+      setMetadataError(null);
+      setPdfExportInfo(null);
+
+      const [reportResult, metadataResult, pdfInfoResult] = await Promise.allSettled([
+        getReport(id),
+        getReportMetadata(id),
+        getPDFExportInfo(id),
+      ]);
+
+      if (reportResult.status !== 'fulfilled') {
+        throw reportResult.reason;
+      }
+
+      const data = reportResult.value;
       setReport(data);
-      
-      // Initialize all regions as expanded
+      setExpandedRegions({});
+
       if (data.findings) {
         const regions: { [key: string]: boolean } = {};
-        Object.keys(data.findings).forEach(region => {
+        Object.keys(data.findings).forEach((region) => {
           regions[region] = true;
         });
         setExpandedRegions(regions);
       }
-      
-      // Load PDF export info
-      try {
-        const pdfInfo = await getPDFExportInfo(id);
-        setPdfExportInfo(pdfInfo);
-      } catch (err) {
-        console.warn('Failed to load PDF export info:', err);
+
+      if (metadataResult.status === 'fulfilled') {
+        setMetadata(metadataResult.value);
+      } else if (metadataResult.status === 'rejected') {
+        const reason: any = metadataResult.reason;
+        setMetadataError((reason?.response?.data?.detail) ?? (reason?.message) ?? 'Failed to load report metadata');
+        setMetadata(null);
+      }
+
+      if (pdfInfoResult.status === 'fulfilled') {
+        setPdfExportInfo(pdfInfoResult.value);
+      } else if (pdfInfoResult.status === 'rejected') {
+        console.warn('Failed to load PDF export info:', pdfInfoResult.reason);
+        setPdfExportInfo(null);
       }
     } catch (err: any) {
-      setError(err.response?.data?.detail || 'Failed to load report');
+      setError((err?.response?.data?.detail) ?? (err?.message) ?? 'Failed to load report');
     } finally {
       setLoading(false);
     }
@@ -240,6 +284,69 @@ const ReportViewer: React.FC = () => {
           <span><strong>Date:</strong> {report.exam.date || 'N/A'}</span>
         </div>
       </div>
+
+      {metadataError && (
+        <div className="metadata-error">{metadataError}</div>
+      )}
+      {metadata && (
+        <div className="metadata-panel">
+          <div className="metadata-header">
+            <h3>Report Metadata</h3>
+            <div className="metadata-tags">
+              {metadata.has_translation && <span className="metadata-tag success">Translated</span>}
+              {metadata.has_analysis && <span className="metadata-tag info">Analysis</span>}
+              {metadata.has_entities && <span className="metadata-tag info">Entities</span>}
+              {!metadata.has_translation && !metadata.has_analysis && !metadata.has_entities && (
+                <span className="metadata-tag muted">No Enhancements</span>
+              )}
+            </div>
+          </div>
+          <div className="metadata-grid">
+            <div className="metadata-item">
+              <span className="metadata-label">Report ID</span>
+              <span className="metadata-value">{metadata.id}</span>
+            </div>
+            <div className="metadata-item">
+              <span className="metadata-label">Uploaded</span>
+              <span className="metadata-value">{formatDateTime(metadata.upload_timestamp)}</span>
+            </div>
+            <div className="metadata-item">
+              <span className="metadata-label">Original Filename</span>
+              <span className="metadata-value">{metadata.metadata.original_filename ?? metadata.filename}</span>
+            </div>
+            {metadata.metadata.processing_version && (
+              <div className="metadata-item">
+                <span className="metadata-label">Processing Version</span>
+                <span className="metadata-value">{metadata.metadata.processing_version}</span>
+              </div>
+            )}
+            {metadata.metadata.source_file && (
+              <div className="metadata-item">
+                <span className="metadata-label">Source File</span>
+                <span className="metadata-value">{metadata.metadata.source_file}</span>
+              </div>
+            )}
+            {metadata.metadata.entities_extracted_at && (
+              <div className="metadata-item">
+                <span className="metadata-label">Entities Extracted</span>
+                <span className="metadata-value">{formatDateTime(metadata.metadata.entities_extracted_at)}</span>
+              </div>
+            )}
+            {metadata.metadata.translation_timestamp && (
+              <div className="metadata-item">
+                <span className="metadata-label">Translated At</span>
+                <span className="metadata-value">{formatDateTime(metadata.metadata.translation_timestamp)}</span>
+              </div>
+            )}
+            {metadata.metadata.llm_provider_used && (
+              <div className="metadata-item">
+                <span className="metadata-label">LLM Provider</span>
+                <span className="metadata-value">{metadata.metadata.llm_provider_used}</span>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
 
       <div className="multi-panel-content">
         <div className="pdf-panel">

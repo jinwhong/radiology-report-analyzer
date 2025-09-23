@@ -240,6 +240,8 @@ const Dashboard: React.FC = () => {
                 </th>
                 <th>Filename</th>
                 <th>Patient</th>
+                <th>DOB</th>
+                <th>Gender</th>
                 <th>Exam Date</th>
                 <th>Uploaded</th>
                 <th>Translation Status</th>
@@ -264,6 +266,8 @@ const Dashboard: React.FC = () => {
                     </div>
                   </td>
                   <td>{report.patient_name || 'Unknown'}</td>
+                  <td>{report.patient_dob || 'N/A'}</td>
+                  <td>{report.patient_gender || 'N/A'}</td>
                   <td>{report.exam_date || 'N/A'}</td>
                   <td>{formatDate(report.upload_timestamp)}</td>
                   <td>

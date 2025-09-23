@@ -135,11 +135,18 @@ export interface ReportListItem {
   id: string;
   filename: string;
   patient_name?: string;
+  patient_dob?: string;
+  patient_gender?: string;
   exam_date?: string;
   upload_timestamp: string;
+  total_findings: number;
   has_translation: boolean;
   has_analysis: boolean;
   has_entities: boolean;
+}
+
+export interface ReportMetadataResponse extends ReportListItem {
+  metadata: Record<string, any>;
 }
 
 export interface UploadResponse {
@@ -206,6 +213,11 @@ export const getReports = async (): Promise<ReportListItem[]> => {
 
 export const getReport = async (reportId: string): Promise<RadiologyReport> => {
   const response = await api.get(`/reports/${reportId}`);
+  return response.data;
+};
+
+export const getReportMetadata = async (reportId: string): Promise<ReportMetadataResponse> => {
+  const response = await api.get(`/reports/${reportId}/metadata`);
   return response.data;
 };
 

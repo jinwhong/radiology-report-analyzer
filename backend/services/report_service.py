@@ -7,7 +7,7 @@ from typing import List, Dict, Any, Optional
 from dataclasses import asdict
 
 from app.config import settings
-from api.schemas import ReportListItem
+from api.schemas import ReportListItem, ReportMetadataResponse
 from core.exceptions import FileNotFoundError, ProcessingError
 from core.logging_utils import ContextLogger
 from services.pdf_parser import PDFParser
@@ -68,6 +68,54 @@ class ReportService:
         except Exception as e:
             raise ProcessingError(f"Failed to process PDF: {str(e)}")
     
+
+    async def get_report_metadata(self, report_id: str) -> Optional[ReportMetadataResponse]:
+        """Get report metadata by ID"""
+        report = await self.get_report(report_id)
+        if not report:
+            return None
+
+        metadata = dict(report.get("_metadata", {}))
+        patient = report.get("patient", {})
+        exam = report.get("exam", {})
+        summary = report.get("summary", {})
+
+        metadata.setdefault("report_id", report_id)
+
+        upload_timestamp_str = metadata.get("upload_timestamp")
+        upload_timestamp = datetime.now()
+        if upload_timestamp_str:
+            try:
+                upload_timestamp = datetime.fromisoformat(upload_timestamp_str)
+            except ValueError:
+                for fmt in ("%Y-%m-%dT%H:%M:%S", "%Y-%m-%d %H:%M:%S"):
+                    try:
+                        upload_timestamp = datetime.strptime(upload_timestamp_str, fmt)
+                        break
+                    except ValueError:
+                        continue
+
+        has_translation = "translated_findings" in report
+        has_analysis = "enhanced_impressions" in report
+        has_entities = "extracted_entities" in report
+
+        filename = metadata.get("original_filename") or metadata.get("source_file") or "Unknown"
+
+        return ReportMetadataResponse(
+            id=str(metadata.get("report_id", report_id)),
+            filename=filename,
+            patient_name=patient.get("name"),
+            patient_dob=patient.get("dob"),
+            patient_gender=patient.get("sex") or patient.get("gender"),
+            exam_date=exam.get("date"),
+            upload_timestamp=upload_timestamp,
+            total_findings=summary.get("total_findings", 0),
+            has_translation=has_translation,
+            has_analysis=has_analysis,
+            has_entities=has_entities,
+            metadata=metadata
+        )
+
     async def get_report(self, report_id: str) -> Optional[Dict[str, Any]]:
         """Get a report by ID"""
         
@@ -109,8 +157,10 @@ class ReportService:
                 report_item = ReportListItem(
                     id=db_report["id"],
                     filename=db_report["filename"],
-                    patient_name=db_report["patient_name"],
-                    exam_date=db_report["exam_date"],
+                    patient_name=db_report.get("patient_name"),
+                    patient_dob=db_report.get("patient_dob"),
+                    patient_gender=db_report.get("patient_gender"),
+                    exam_date=db_report.get("exam_date"),
                     upload_timestamp=datetime.fromisoformat(db_report["upload_timestamp"]),
                     total_findings=0,  # This would need to be computed from raw_data if needed
                     has_translation=db_report["has_translation"],
@@ -147,6 +197,8 @@ class ReportService:
                         "original_filename", metadata.get("source_file", "Unknown")
                     ),
                     patient_name=patient.get("name"),
+                    patient_dob=patient.get("dob"),
+                    patient_gender=patient.get("sex") or patient.get("gender"),
                     exam_date=exam.get("date"),
                     upload_timestamp=datetime.fromisoformat(
                         metadata.get("upload_timestamp", datetime.now().isoformat())

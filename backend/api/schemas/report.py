@@ -100,6 +100,8 @@ class ReportListItem(BaseModel):
     id: str
     filename: str
     patient_name: Optional[str] = None
+    patient_dob: Optional[str] = None
+    patient_gender: Optional[str] = None
     exam_date: Optional[str] = None
     upload_timestamp: datetime
     total_findings: int = 0
@@ -107,6 +109,14 @@ class ReportListItem(BaseModel):
     has_analysis: bool = False
     has_entities: bool = False
     
+    class Config:
+        json_encode = {
+            datetime: lambda v: v.isoformat()
+        }
+
+class ReportMetadataResponse(ReportListItem):
+    metadata: Dict[str, Any] = Field(default_factory=dict)
+
     class Config:
         json_encode = {
             datetime: lambda v: v.isoformat()

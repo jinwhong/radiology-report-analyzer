@@ -628,6 +628,7 @@ class DatabaseService:
         
         try:
             from .models import Report
+            import json
             
             async with get_session() as session:
                 stmt = select(Report).order_by(Report.upload_timestamp.desc()).limit(limit).offset(offset)
@@ -636,11 +637,30 @@ class DatabaseService:
                 
                 report_list = []
                 for report in reports:
+                    patient_name = report.patient_name
+                    patient_dob = None
+                    patient_gender = None
+                    exam_date_value = report.exam_date.isoformat() if report.exam_date else None
+
+                    try:
+                        raw_data = json.loads(report.raw_data) if report.raw_data else {}
+                        patient_data = raw_data.get("patient", {})
+                        exam_data = raw_data.get("exam", {})
+                        patient_name = patient_name or patient_data.get("name")
+                        patient_dob = patient_data.get("dob")
+                        patient_gender = patient_data.get("sex") or patient_data.get("gender")
+                        if not exam_date_value:
+                            exam_date_value = exam_data.get("date")
+                    except (json.JSONDecodeError, TypeError):
+                        pass
+
                     report_list.append({
                         "id": str(report.id),
                         "filename": report.filename,
-                        "patient_name": report.patient_name,
-                        "exam_date": report.exam_date.isoformat() if report.exam_date else None,
+                        "patient_name": patient_name,
+                        "patient_dob": patient_dob,
+                        "patient_gender": patient_gender,
+                        "exam_date": exam_date_value,
                         "upload_timestamp": report.upload_timestamp.isoformat(),
                         "has_translation": report.has_translation,
                         "has_analysis": report.has_analysis,
