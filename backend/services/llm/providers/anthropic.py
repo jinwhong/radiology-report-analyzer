@@ -10,13 +10,6 @@ try:
 except ImportError:
     ANTHROPIC_AVAILABLE = False
 
-try:
-    from langfuse.decorators import observe, langfuse_context
-    LANGFUSE_AVAILABLE = True
-except ImportError:
-    LANGFUSE_AVAILABLE = False
-
-
 logger = logging.getLogger(__name__)
 
 
@@ -52,27 +45,6 @@ class AnthropicProvider(LLMProviderBase):
             
             content = response.content[0].text
             
-            # Update Langfuse observation if available
-            if LANGFUSE_AVAILABLE:
-                try:
-                    langfuse_context.update_current_observation(
-                        model=self.config.model,
-                        input=[{"role": "user", "content": prompt}],
-                        output=content,
-                        usage={
-                            "input": response.usage.input_tokens,
-                            "output": response.usage.output_tokens,
-                            "total": response.usage.input_tokens + response.usage.output_tokens
-                        } if response.usage else None,
-                        metadata={
-                            "provider": "anthropic",
-                            "temperature": self.config.temperature,
-                            "max_tokens": self.config.max_tokens
-                        }
-                    )
-                except Exception as e:
-                    logger.debug(f"Failed to update Langfuse observation: {str(e)}")
-            
             # Validate JSON
             try:
                 json.loads(content)
@@ -92,9 +64,5 @@ class AnthropicProvider(LLMProviderBase):
             raise RuntimeError(f"Anthropic generation failed: {str(e)}")
     
     async def generate(self, prompt: str, system_prompt: Optional[str] = None) -> LLMResponse:
-        """Generate method with optional Langfuse tracing"""
-        if LANGFUSE_AVAILABLE:
-            # Apply the decorator manually to preserve async functionality
-            return await observe(as_type="generation")(self._generate_impl)(prompt, system_prompt)
-        else:
-            return await self._generate_impl(prompt, system_prompt)
+        """Generate a response using Anthropic Claude"""
+        return await self._generate_impl(prompt, system_prompt)

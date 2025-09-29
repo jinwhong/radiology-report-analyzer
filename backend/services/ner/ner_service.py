@@ -11,13 +11,6 @@ from services.ner.prompts import create_ner_prompt, create_batch_ner_prompt
 from app.config import settings
 from database.service import DatabaseService
 
-# Langfuse imports for span management
-try:
-    from langfuse import get_client
-    LANGFUSE_AVAILABLE = True
-except ImportError:
-    LANGFUSE_AVAILABLE = False
-
 logger = logging.getLogger(__name__)
 
 
@@ -26,14 +19,7 @@ class NERService:
     
     def __init__(self):
         """Initialize NER service"""
-        # Initialize Langfuse client
-        self.langfuse = None
-        if LANGFUSE_AVAILABLE:
-            try:
-                self.langfuse = get_client()
-            except Exception as e:
-                logger.warning(f"Failed to initialize Langfuse client in NER service: {e}")
-    
+
     async def extract_entities(
         self, 
         text: str,
@@ -68,15 +54,8 @@ class NERService:
             # Create prompt
             prompt = create_ner_prompt(text)
             
-            # Generate response from LLM with span management
-            if self.langfuse:
-                with self.langfuse.start_as_current_span(name="ner-extraction") as ner_span:
-                    ner_span.update_trace(
-                        tags=["NER", "entity-extraction", "medical-entities"]
-                    )
-                    response = await llm_service.generate(prompt)
-            else:
-                response = await llm_service.generate(prompt)
+            # Generate response from LLM
+            response = await llm_service.generate(prompt)
             
             # Log the full raw response for debugging
             logger.debug(f"Raw LLM response for individual NER (length: {len(response.content)} chars)")
@@ -266,15 +245,8 @@ class NERService:
             
             batch_prompt = create_batch_ner_prompt(segment_dicts)
             
-            # Generate response from LLM with span management
-            if self.langfuse:
-                with self.langfuse.start_as_current_span(name="ner-batch-extraction") as batch_ner_span:
-                    batch_ner_span.update_trace(
-                        tags=["NER", "batch-extraction", "medical-entities", f"batch-size-{len(segments)}"]
-                    )
-                    response = await llm_service.generate(batch_prompt)
-            else:
-                response = await llm_service.generate(batch_prompt)
+            # Generate response from LLM
+            response = await llm_service.generate(batch_prompt)
             
             # Log the full raw response for debugging
             logger.info(f"Raw LLM response for batch NER (length: {len(response.content)} chars, provider: {response.provider}, model: {response.model})")

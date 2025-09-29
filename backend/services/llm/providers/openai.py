@@ -5,16 +5,10 @@ from typing import Optional
 from services.llm.base import LLMProviderBase, LLMConfig, LLMResponse
 
 try:
-    # Prefer Langfuse-wrapped OpenAI client if available
-    from langfuse.openai import openai  # type: ignore
+    import openai  # type: ignore
     OPENAI_AVAILABLE = True
 except ImportError:
-    try:
-        # Fallback to standard OpenAI SDK
-        import openai  # type: ignore
-        OPENAI_AVAILABLE = True
-    except ImportError:
-        OPENAI_AVAILABLE = False
+    OPENAI_AVAILABLE = False
 
 
 logger = logging.getLogger(__name__)
@@ -26,12 +20,9 @@ class OpenAIProvider(LLMProviderBase):
     def __init__(self, config: LLMConfig):
         super().__init__(config)
         if OPENAI_AVAILABLE:
-            # Configure client for either Langfuse-wrapped or standard SDK
             try:
-                # New style OpenAI SDK (>=1.0)
                 self.client = openai.AsyncOpenAI(api_key=config.api_key)  # type: ignore[attr-defined]
             except AttributeError:
-                # As a fallback, try legacy style (shouldn't happen with pinned deps)
                 try:
                     openai.api_key = config.api_key  # type: ignore[attr-defined]
                 except Exception:

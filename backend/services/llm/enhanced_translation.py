@@ -18,13 +18,6 @@ from database.service import DatabaseService
 from core.logging_utils import ContextLogger
 from core.middleware import DatabaseMetricsMiddleware, LLMMetricsContext
 
-# Langfuse imports for span management
-try:
-    from langfuse import get_client
-    LANGFUSE_AVAILABLE = True
-except ImportError:
-    LANGFUSE_AVAILABLE = False
-
 # Initialize structured logger with request context support
 logger = ContextLogger(logging.getLogger(__name__))
 
@@ -151,13 +144,6 @@ class DatabaseEnhancedTranslationService(TranslationService):
         self._cache_hits = 0
         self._cache_misses = 0
         
-        # Initialize Langfuse client
-        self.langfuse = None
-        if LANGFUSE_AVAILABLE:
-            try:
-                self.langfuse = get_client()
-            except Exception as e:
-                logger.warning(f"Failed to initialize Langfuse client in translation service: {e}")
     
     def get_single_prompt(self) -> str:
         """Get enhanced single translation prompt with context support"""
@@ -298,18 +284,10 @@ class DatabaseEnhancedTranslationService(TranslationService):
         )
         
         try:
-            # Step 1: Build translation context with caching (add span management)
+            # Step 1: Build translation context with caching
             logger.debug("Building translation context with database cache lookup")
-            if self.langfuse:
-                with self.langfuse.start_as_current_span(name="context-building") as context_span:
-                    context_span.update_trace(
-                        tags=["context-building", "database-lookup", "entity-extraction"]
-                    )
-                    with DatabaseMetricsMiddleware("build_translation_context"):
-                        context = await self._build_context_with_cache(findings, effective_threshold)
-            else:
-                with DatabaseMetricsMiddleware("build_translation_context"):
-                    context = await self._build_context_with_cache(findings, effective_threshold)
+            with DatabaseMetricsMiddleware("build_translation_context"):
+                context = await self._build_context_with_cache(findings, effective_threshold)
             
             logger.info(
                 "Translation context built successfully",
@@ -338,16 +316,9 @@ class DatabaseEnhancedTranslationService(TranslationService):
             # Step 2: Check if we can fulfill some translations from cache
             enhanced_findings = await self._apply_cached_translations(findings, context)
             
-            # Step 3: Perform LLM translation with enhanced context (add span management)
+            # Step 3: Perform LLM translation with enhanced context
             logger.debug("Starting LLM translation with enhanced context")
-            if self.langfuse:
-                with self.langfuse.start_as_current_span(name="llm-translation") as translation_span:
-                    translation_span.update_trace(
-                        tags=["llm-translation", "patient-friendly", "medical-terminology"]
-                    )
-                    translation_result = await super().translate_findings(enhanced_findings)
-            else:
-                translation_result = await super().translate_findings(enhanced_findings)
+            translation_result = await super().translate_findings(enhanced_findings)
             
             # Step 4: Use entity translations directly from LLM response and save new mappings
             entity_translations = translation_result.entity_translations or {}
@@ -382,19 +353,11 @@ class DatabaseEnhancedTranslationService(TranslationService):
                         success=True
                     )
                     
-                    # Save new mappings to database (add span management)
+                    # Save new mappings to the database
                     if mappings:
                         logger.debug(f"Saving {len(mappings)} new translation mappings to database")
-                        if self.langfuse:
-                            with self.langfuse.start_as_current_span(name="entity-saving") as save_span:
-                                save_span.update_trace(
-                                    tags=["entity-saving", "database-write", "knowledge-building"]
-                                )
-                                with DatabaseMetricsMiddleware("save_translation_mappings"):
-                                    new_mappings_saved = await DatabaseService.save_translation_mappings(mappings)
-                        else:
-                            with DatabaseMetricsMiddleware("save_translation_mappings"):
-                                new_mappings_saved = await DatabaseService.save_translation_mappings(mappings)
+                        with DatabaseMetricsMiddleware("save_translation_mappings"):
+                            new_mappings_saved = await DatabaseService.save_translation_mappings(mappings)
                         
                         logger.info(
                             "Translation mappings saved to database",

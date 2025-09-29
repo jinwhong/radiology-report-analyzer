@@ -59,15 +59,6 @@ async def lifespan(app: FastAPI):
     # Shutdown
     logger.info("🛑 Shutting down Radiology Report Analyzer API")
     
-    # Flush Langfuse events if available
-    try:
-        from langfuse import Langfuse
-        langfuse = Langfuse()
-        langfuse.flush()
-        logger.info("✅ Langfuse events flushed")
-    except Exception as e:
-        logger.debug(f"Langfuse flush skipped: {str(e)}")
-    
     if settings.database_url:
         await close_db()
         logger.info("✅ Database connections closed")

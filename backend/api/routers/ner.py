@@ -17,26 +17,6 @@ from services.report_service import ReportService
 from services.llm.service import llm_service
 from app.dependencies import get_report_service
 
-# Langfuse imports for tracing
-try:
-    from langfuse.decorators import observe, langfuse_context
-    LANGFUSE_AVAILABLE = True
-except ImportError:
-    LANGFUSE_AVAILABLE = False
-
-def trace_ner_operation(operation_name: str, **kwargs):
-    """Conditional decorator for Langfuse tracing of NER operations"""
-    def decorator(func):
-        if LANGFUSE_AVAILABLE:
-            return observe(
-                name=operation_name,
-                as_type="span",
-                **kwargs
-            )(func)
-        else:
-            return func
-    return decorator
-
 router = APIRouter(
     prefix="/ner",
     tags=["ner"]
@@ -130,32 +110,12 @@ async def extract_entities_batch(request: BatchNERRequest) -> BatchNERResponse:
 
 
 @router.post("/reports/{report_id}/extract", response_model=ReportNERResponse)
-@trace_ner_operation(
-    "report_ner_extraction",
-    metadata={"operation": "ner_extraction", "endpoint": "/reports/{report_id}/extract"}
-)
 async def extract_entities_from_report(
     report_id: str,
     request: ReportNERRequest,
     report_service: ReportService = Depends(get_report_service)
 ) -> ReportNERResponse:
     """Extract entities from a specific report's findings"""
-    
-    # Update Langfuse observation with dynamic metadata if available
-    if LANGFUSE_AVAILABLE:
-        try:
-            langfuse_context.update_current_observation(
-                metadata={
-                    "operation": "ner_extraction",
-                    "report_id": report_id,
-                    "use_batch_processing": request.use_batch_processing,
-                    "endpoint": "/reports/{report_id}/extract"
-                },
-                tags=["ner_extraction", f"report:{report_id}", "llm-operation"]
-            )
-        except Exception as e:
-            # Silently continue if tracing fails
-            pass
     
     try:
         # Get the report

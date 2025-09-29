@@ -1,5 +1,5 @@
 from functools import lru_cache
-from typing import Annotated, Optional
+from typing import Annotated
 from fastapi import Depends
 import logging
 
@@ -12,13 +12,6 @@ from services.llm.translation_queue import get_translation_queue, TranslationQue
 from services.llm.impression import ImpressionService
 from core.logging_utils import ContextLogger
 from core.config_logger import log_translation_service_startup
-
-# Langfuse imports with fallback
-try:
-    from langfuse import Langfuse, get_client
-    LANGFUSE_AVAILABLE = True
-except ImportError:
-    LANGFUSE_AVAILABLE = False
 
 logger = ContextLogger(logging.getLogger(__name__))
 
@@ -72,30 +65,11 @@ def get_impression_service() -> ImpressionService:
     return ImpressionService()
 
 
-@lru_cache()
-def get_langfuse_client() -> Optional[object]:
-    """Get Langfuse client instance for tracing"""
-    if not LANGFUSE_AVAILABLE:
-        logger.warning("Langfuse not available - tracing will be disabled")
-        return None
-    
-    try:
-        # Initialize global client with environment variables
-        # Client will automatically read LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY, LANGFUSE_HOST
-        client = get_client()
-        logger.info("🔍 Langfuse client initialized successfully")
-        return client
-    except Exception as e:
-        logger.warning(f"Failed to initialize Langfuse client: {e}")
-        return None
-
-
 # Convenience type aliases for dependency injection
 PDFParserDep = Annotated[PDFParser, Depends(get_pdf_parser)]
 ReportServiceDep = Annotated[ReportService, Depends(get_report_service)]
 TranslationServiceDep = Annotated[DatabaseEnhancedTranslationService, Depends(get_translation_service)]
 ImpressionServiceDep = Annotated[ImpressionService, Depends(get_impression_service)]
-LangfuseDep = Annotated[Optional[object], Depends(get_langfuse_client)]
 
 
 @lru_cache()

@@ -29,24 +29,8 @@ from app.dependencies import (
 )
 from services.llm.translation_queue import TranslationQueue
 
-# Langfuse imports for tracing (SDK v3)
-try:
-    from langfuse import get_client
-    LANGFUSE_AVAILABLE = True
-except ImportError:
-    LANGFUSE_AVAILABLE = False
-
 # Initialize logger with request context support
 logger = ContextLogger(logging.getLogger(__name__))
-
-# Get global Langfuse client
-langfuse = None
-if LANGFUSE_AVAILABLE:
-    try:
-        langfuse = get_client()
-    except Exception as e:
-        logger.warning(f"Failed to initialize Langfuse client: {e}")
-        LANGFUSE_AVAILABLE = False
 
 router = APIRouter(
     prefix="/llm",
@@ -89,47 +73,19 @@ async def translate_report(
     """Translate medical findings to patient-friendly language"""
     difficulty_threshold = request.difficulty_threshold or settings.entity_difficulty_threshold
     
-    # Create unified span for the entire translate operation
-    if LANGFUSE_AVAILABLE and langfuse:
-        with langfuse.start_as_current_span(name="translate-report") as span:
-            span.update_trace(
-                user_id=f"report_{report_id}",
-                tags=["translate-api", "llm-operation"],
-                input={
-                    "report_id": report_id,
-                    "difficulty_threshold": difficulty_threshold,
-                    "custom_threshold": request.difficulty_threshold is not None,
-                    "endpoint": "/translate"
-                }
-            )
-            async def job() -> TranslationResponse:
-                return await _translate_report_impl(
-                    report_id,
-                    difficulty_threshold,
-                    request,
-                    report_service,
-                    translation_service
-                )
-
-            return await translation_queue.enqueue(
-                job,
-                description=f"translate-report:{report_id}"
-            )
-    else:
-        # Fallback when Langfuse is not available
-        async def job() -> TranslationResponse:
-            return await _translate_report_impl(
-                report_id,
-                difficulty_threshold,
-                request,
-                report_service,
-                translation_service
-            )
-
-        return await translation_queue.enqueue(
-            job,
-            description=f"translate-report:{report_id}"
+    async def job() -> TranslationResponse:
+        return await _translate_report_impl(
+            report_id,
+            difficulty_threshold,
+            request,
+            report_service,
+            translation_service
         )
+
+    return await translation_queue.enqueue(
+        job,
+        description=f"translate-report:{report_id}"
+    )
 
 
 async def _translate_report_impl(
@@ -195,15 +151,8 @@ async def _translate_report_impl(
     try:
         logger.info(f"Starting LLM translation for report: {report_id}", report_id=report_id)
         
-        # Perform translation with custom difficulty threshold (will create child spans)
-        if LANGFUSE_AVAILABLE and langfuse:
-            with langfuse.start_as_current_span(name="translation-process") as translation_span:
-                translation_span.update_trace(
-                    tags=["translation", "patient-friendly", "llm-processing"]
-                )
-                result = await translation_service.translate_findings(report["findings"], difficulty_threshold)
-        else:
-            result = await translation_service.translate_findings(report["findings"], difficulty_threshold)
+        # Perform translation with custom difficulty threshold
+        result = await translation_service.translate_findings(report["findings"], difficulty_threshold)
         
         logger.info(
             f"LLM translation completed for report: {report_id}",
@@ -293,20 +242,7 @@ async def analyze_impressions(
 ) -> ImpressionAnalysisResponse:
     """Analyze impressions for follow-up requirements"""
     
-    # Create unified span for the entire analyze operation
-    if LANGFUSE_AVAILABLE and langfuse:
-        with langfuse.start_as_current_span(name="analyze-impressions") as span:
-            span.update_trace(
-                user_id=f"report_{report_id}", 
-                tags=["analyze-api", "impression-analysis", "llm-operation"],
-                input={
-                    "report_id": report_id,
-                    "endpoint": "/analyze"
-                }
-            )
-            return await _analyze_impressions_impl(report_id, report_service, impression_service)
-    else:
-        return await _analyze_impressions_impl(report_id, report_service, impression_service)
+    return await _analyze_impressions_impl(report_id, report_service, impression_service)
 
 
 async def _analyze_impressions_impl(
@@ -352,15 +288,8 @@ async def _analyze_impressions_impl(
     try:
         logger.info(f"Starting LLM impression analysis for report: {report_id}", report_id=report_id)
         
-        # Perform analysis with span management
-        if LANGFUSE_AVAILABLE and langfuse:
-            with langfuse.start_as_current_span(name="impression-analysis") as analysis_span:
-                analysis_span.update_trace(
-                    tags=["impression-analysis", "follow-up-detection", "llm-processing"]
-                )
-                result = await impression_service.analyze_impressions(report["impressions"])
-        else:
-            result = await impression_service.analyze_impressions(report["impressions"])
+        # Perform analysis
+        result = await impression_service.analyze_impressions(report["impressions"])
         
         # Log analysis results
         if result.success:
@@ -441,26 +370,9 @@ async def enhance_report(
     """Apply both translation and impression analysis to a report"""
     difficulty_threshold = request.difficulty_threshold or settings.entity_difficulty_threshold
     
-    # Create unified span for the entire enhance operation
-    if LANGFUSE_AVAILABLE and langfuse:
-        with langfuse.start_as_current_span(name="enhance-report") as span:
-            span.update_trace(
-                user_id=f"report_{report_id}",
-                tags=["enhance-api", "full-enhancement", "llm-operation"],
-                input={
-                    "report_id": report_id,
-                    "difficulty_threshold": difficulty_threshold,
-                    "custom_threshold": request.difficulty_threshold is not None,
-                    "endpoint": "/enhance"
-                }
-            )
-            return await _enhance_report_impl(
-                report_id, difficulty_threshold, request, report_service, translation_service, impression_service
-            )
-    else:
-        return await _enhance_report_impl(
-            report_id, difficulty_threshold, request, report_service, translation_service, impression_service
-        )
+    return await _enhance_report_impl(
+        report_id, difficulty_threshold, request, report_service, translation_service, impression_service
+    )
 
 
 async def _enhance_report_impl(
@@ -534,15 +446,8 @@ async def _enhance_report_impl(
             enhancement_tasks.append("translation")
             logger.info(f"Starting translation enhancement for report: {report_id}", report_id=report_id)
             
-            # Translation with span management
-            if LANGFUSE_AVAILABLE and langfuse:
-                with langfuse.start_as_current_span(name="enhance-translation") as trans_span:
-                    trans_span.update_trace(
-                        tags=["translation", "enhancement", "patient-friendly"]
-                    )
-                    translation_result = await translation_service.translate_findings(report["findings"], difficulty_threshold)
-            else:
-                translation_result = await translation_service.translate_findings(report["findings"], difficulty_threshold)
+            # Translation step
+            translation_result = await translation_service.translate_findings(report["findings"], difficulty_threshold)
             
             if translation_result.success:
                 # Convert Pydantic models to dictionaries for serialization
@@ -574,15 +479,8 @@ async def _enhance_report_impl(
             enhancement_tasks.append("impression_analysis")
             logger.info(f"Starting impression analysis enhancement for report: {report_id}", report_id=report_id)
             
-            # Impression analysis with span management
-            if LANGFUSE_AVAILABLE and langfuse:
-                with langfuse.start_as_current_span(name="enhance-impression") as impression_span:
-                    impression_span.update_trace(
-                        tags=["impression-analysis", "enhancement", "follow-up-detection"]
-                    )
-                    impression_result = await impression_service.analyze_impressions(report["impressions"])
-            else:
-                impression_result = await impression_service.analyze_impressions(report["impressions"])
+            # Impression analysis step
+            impression_result = await impression_service.analyze_impressions(report["impressions"])
             
             if impression_result.success:
                 # Convert Pydantic models to dictionaries for serialization
