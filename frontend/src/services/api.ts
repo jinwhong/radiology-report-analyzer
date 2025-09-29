@@ -61,6 +61,19 @@ export interface TranslationResult {
   translated_findings: { [key: string]: TranslatedFinding[] };
   error_message?: string;
   provider_used?: string;
+  entity_translations?: Record<string, string>;
+}
+
+export interface UpdateTranslationsRequest {
+  entity_translations: Record<string, string>;
+}
+
+export interface UpdateTranslationsResponse {
+  success: boolean;
+  entities_updated: number;
+  entities_created: number;
+  total_processed: number;
+  errors: string[];
 }
 
 export interface TranslatedReport extends RadiologyReport {
@@ -251,6 +264,14 @@ export const translateReport = async (
   });
   return response.data;
 };
+
+export const updateEntityTranslations = async (
+  request: UpdateTranslationsRequest
+): Promise<UpdateTranslationsResponse> => {
+  const response = await api.post('/llm/update-translations', request);
+  return response.data;
+};
+
 
 export const getNERStatus = async (): Promise<NERStatusResponse> => {
   const response = await api.get('/ner/status');

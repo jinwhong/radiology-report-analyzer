@@ -5,6 +5,7 @@ import {
   translateReport, 
   getTranslationPrompt, 
   getTranslationStatus,
+  updateEntityTranslations,
   RadiologyReport, 
   TranslationResult, 
   Finding
@@ -35,11 +36,27 @@ const TranslationViewer: React.FC = () => {
   const [translating, setTranslating] = useState(false);
   const [showPromptModal, setShowPromptModal] = useState(false);
 
+  const [entityTranslations, setEntityTranslations] = useState<Record<string, string>>({});
+  const [originalEntityTranslations, setOriginalEntityTranslations] = useState<Record<string, string>>({});
+  const [translationUpdateMessage, setTranslationUpdateMessage] = useState<string | null>(null);
+  const [translationUpdateError, setTranslationUpdateError] = useState<string | null>(null);
+  const [updatingEntityTranslations, setUpdatingEntityTranslations] = useState(false);
+
   useEffect(() => {
     if (reportId) {
       loadReportData(reportId);
     }
   }, [reportId]);
+
+  useEffect(() => {
+    if (translation?.entity_translations) {
+      setEntityTranslations({ ...translation.entity_translations });
+      setOriginalEntityTranslations({ ...translation.entity_translations });
+    } else {
+      setEntityTranslations({});
+      setOriginalEntityTranslations({});
+    }
+  }, [translation]);
 
   const loadReportData = async (id: string) => {
     try {
@@ -152,6 +169,111 @@ const TranslationViewer: React.FC = () => {
     setShowPromptModal(true);
   };
 
+  const handleEntityTranslationChange = (entityText: string, value: string) => {
+    setEntityTranslations((prev) => ({
+      ...prev,
+      [entityText]: value,
+    }));
+  };
+
+  const handleRevertEntityTranslation = (entityText: string) => {
+    setEntityTranslations((prev) => ({
+      ...prev,
+      [entityText]: originalEntityTranslations[entityText] ?? '',
+    }));
+  };
+
+  const handleResetEntityTranslations = () => {
+    setEntityTranslations({ ...originalEntityTranslations });
+    setTranslationUpdateMessage(null);
+    setTranslationUpdateError(null);
+  };
+
+  const handleSaveEntityTranslations = async () => {
+    const entries = Object.entries(entityTranslations);
+    if (!entries.length) {
+      setTranslationUpdateMessage('No entity translations available to update.');
+      setTranslationUpdateError(null);
+      return;
+    }
+
+    const updates: Record<string, string> = {};
+    const invalidEntities: string[] = [];
+
+    entries.forEach(([entityText, value]) => {
+      const currentValue = (value ?? '').trim();
+      const originalValue = (originalEntityTranslations[entityText] ?? '').trim();
+
+      if (currentValue.length === 0) {
+        if (originalValue.length > 0) {
+          invalidEntities.push(entityText);
+        }
+        return;
+      }
+
+      if (currentValue !== originalValue) {
+        updates[entityText] = currentValue;
+      }
+    });
+
+    if (invalidEntities.length > 0) {
+      setTranslationUpdateError(`Add a translation for: ${invalidEntities.join(', ')}`);
+      setTranslationUpdateMessage(null);
+      return;
+    }
+
+    if (Object.keys(updates).length === 0) {
+      setTranslationUpdateMessage('No changes to save.');
+      setTranslationUpdateError(null);
+      return;
+    }
+
+    try {
+      setUpdatingEntityTranslations(true);
+      setTranslationUpdateError(null);
+
+      const result = await updateEntityTranslations({
+        entity_translations: updates,
+      });
+
+      setOriginalEntityTranslations((prev) => ({ ...prev, ...updates }));
+      setEntityTranslations((prev) => {
+        const next = { ...prev };
+        Object.entries(updates).forEach(([key, val]) => {
+          next[key] = val;
+        });
+        return next;
+      });
+      setTranslation((prev) => {
+        if (!prev) return prev;
+        return {
+          ...prev,
+          entity_translations: {
+            ...(prev.entity_translations ?? {}),
+            ...updates,
+          },
+        };
+      });
+
+      const summaryParts: string[] = [];
+      if (result.entities_updated) {
+        summaryParts.push(`${result.entities_updated} updated`);
+      }
+      if (result.entities_created) {
+        summaryParts.push(`${result.entities_created} new`);
+      }
+      const summary = summaryParts.length > 0 ? summaryParts.join(', ') : 'no records changed';
+      setTranslationUpdateMessage(`Translations saved (${summary}).`);
+      setTranslationUpdateError(result.errors && result.errors.length ? result.errors.join(' | ') : null);
+    } catch (err: any) {
+      const message = err.response?.data?.detail || err.message || 'Failed to update translations';
+      setTranslationUpdateError(message);
+      setTranslationUpdateMessage(null);
+    } finally {
+      setUpdatingEntityTranslations(false);
+    }
+  };
+
   const renderPreviewMode = () => {
     if (!report) return null;
 
@@ -225,6 +347,109 @@ const TranslationViewer: React.FC = () => {
         </div>
         {renderRetranslateButton()}
         {renderComparisonView()}
+      </div>
+    );
+  };
+
+  const renderEntityTranslationsEditor = () => {
+    if (!translation) return null;
+
+    const entries = Object.entries(entityTranslations);
+    if (!entries.length) {
+      return null;
+    }
+
+    const sortedEntries = [...entries].sort((a, b) => a[0].localeCompare(b[0]));
+    const changedEntries = sortedEntries.filter(([entityText, value]) => (value ?? '').trim() !== (originalEntityTranslations[entityText] ?? '').trim());
+    const pendingChangeCount = changedEntries.length;
+    const hasPendingChanges = pendingChangeCount > 0;
+
+    return (
+      <div className="entity-translation-editor">
+        <div className="entity-translation-header">
+          <div>
+            <h2>Entity Translation Glossary</h2>
+            <p className="entity-translation-subtitle">
+              Adjust reusable terminology saved for future translations.
+            </p>
+          </div>
+          <div className="entity-translation-status">
+            {hasPendingChanges ? (
+              <span className="pending-changes">
+                {pendingChangeCount} pending change{pendingChangeCount === 1 ? '' : 's'}
+              </span>
+            ) : (
+              <span className="pending-changes resolved">All changes saved</span>
+            )}
+          </div>
+        </div>
+
+        {translationUpdateMessage && (
+          <div className="entity-translation-alert success">
+            {translationUpdateMessage}
+          </div>
+        )}
+        {translationUpdateError && (
+          <div className="entity-translation-alert error">
+            {translationUpdateError}
+          </div>
+        )}
+
+        <div className="entity-translation-list">
+          {sortedEntries.map(([entityText, value]) => {
+            const currentValue = value ?? '';
+            const savedValue = (originalEntityTranslations[entityText] ?? '').trim();
+            const isDirty = currentValue.trim() !== savedValue;
+
+            return (
+              <div key={entityText} className={`entity-translation-row${isDirty ? ' dirty' : ''}`}>
+                <div className="entity-translation-term">
+                  <span className="entity-token">{entityText}</span>
+                  {isDirty && <span className="entity-dirty-indicator">Edited</span>}
+                </div>
+                <textarea
+                  className="entity-translation-input"
+                  value={currentValue}
+                  onChange={(event) => handleEntityTranslationChange(entityText, event.target.value)}
+                  rows={2}
+                  disabled={updatingEntityTranslations}
+                />
+                <div className="entity-translation-row-footer">
+                  <span className="entity-translation-original">Saved value: {savedValue || 'Not set'}</span>
+                  {isDirty && (
+                    <button
+                      type="button"
+                      className="entity-translation-revert"
+                      onClick={() => handleRevertEntityTranslation(entityText)}
+                      disabled={updatingEntityTranslations}
+                    >
+                      Revert
+                    </button>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="entity-translation-actions">
+          <button
+            className="entity-translation-save"
+            onClick={handleSaveEntityTranslations}
+            disabled={!hasPendingChanges || updatingEntityTranslations}
+            type="button"
+          >
+            {updatingEntityTranslations ? 'Saving...' : 'Save translation changes'}
+          </button>
+          <button
+            className="entity-translation-reset"
+            onClick={handleResetEntityTranslations}
+            disabled={!hasPendingChanges || updatingEntityTranslations}
+            type="button"
+          >
+            Discard changes
+          </button>
+        </div>
       </div>
     );
   };
@@ -655,6 +880,7 @@ const TranslationViewer: React.FC = () => {
               </div>
             )}
             {renderComparisonView()}
+            {renderEntityTranslationsEditor()}
             {renderImpressions()}
           </>
         )}

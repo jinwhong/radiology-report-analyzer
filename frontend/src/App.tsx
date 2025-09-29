@@ -8,6 +8,8 @@ import TranslationViewer from './components/TranslationViewer';
 import NERViewer from './components/NERViewer';
 import EntityDashboard from './components/EntityDashboard';
 import EntityDetail from './components/EntityDetail';
+import DoctorPortal from './pages/DoctorPortal/DoctorPortal';
+import PatientPortal from './pages/PatientPortal/PatientPortal';
 
 function App() {
   return (
@@ -20,6 +22,8 @@ function App() {
           <Routes>
             <Route path="/" element={<Dashboard />} />
             <Route path="/upload" element={<UploadPDF />} />
+            <Route path="/doctor" element={<DoctorPortal />} />
+            <Route path="/patient" element={<PatientPortal />} />
             <Route path="/report/:reportId" element={<ReportViewer />} />
             <Route path="/translation/:reportId" element={<TranslationViewer />} />
             <Route path="/ner/:reportId" element={<NERViewer />} />
