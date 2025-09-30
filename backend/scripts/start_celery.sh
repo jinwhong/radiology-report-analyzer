@@ -37,10 +37,16 @@ if [[ -z "${CELERY_WORKER_CONCURRENCY}" ]]; then
   CELERY_WORKER_CONCURRENCY=1
 fi
 
+if [[ $(id -u) -eq 0 ]]; then
+  if [[ "${CELERY_RESULT_SERIALIZER:-json}" == "pickle" ]]; then
+    echo "Celery worker running as root with pickle serializer; exporting C_FORCE_ROOT=1 (dev use only)."
+    export C_FORCE_ROOT=1
+  fi
+fi
+
 exec celery \
   -A celery_app.celery_app worker \
   --loglevel "${CELERY_LOG_LEVEL}" \
   --concurrency "${CELERY_WORKER_CONCURRENCY}" \
   -Q translation
-
 

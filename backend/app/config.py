@@ -77,6 +77,9 @@ class Settings(BaseSettings):
     celery_task_time_limit: int = 660
     celery_task_result_timeout: int = 660
     celery_worker_prefetch_multiplier: int = 1
+    celery_worker_concurrency: int = 1
+    celery_task_result_max_timeout: int = 3600
+    celery_task_poll_interval: int = 15
 
     # NER processing
     ner_max_batch_size: int = 5  # Maximum number of segments per NER batch request
@@ -121,3 +124,4 @@ class Settings(BaseSettings):
 
 # Create global settings instance
 settings = Settings()
+

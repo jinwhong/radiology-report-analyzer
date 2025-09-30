@@ -1,4 +1,4 @@
-﻿"""Celery tasks related to translation workflows."""
+"""Celery tasks related to translation workflows."""
 
 import asyncio
 import logging
@@ -9,6 +9,7 @@ from celery.utils.log import get_task_logger
 from api.schemas import TranslationRequest
 from app.config import settings
 from celery_app import celery_app
+from fastapi.encoders import jsonable_encoder
 from core.exceptions import LLMServiceError
 from services.llm.translation import TranslationService
 from services.llm.workflows import translate_report_workflow
@@ -81,7 +82,8 @@ def translate_report_task(report_id: str, task_payload: Dict[str, Any]) -> Dict[
     """Execute the translation workflow in a Celery worker."""
     loop = _ensure_worker_loop()
     try:
-        return loop.run_until_complete(_run_translation_async(report_id, task_payload))
+        raw_result = loop.run_until_complete(_run_translation_async(report_id, task_payload))
+        return jsonable_encoder(raw_result)
     except Exception as exc:  # pragma: no cover - surfaced via Celery
         logger.exception(
             "Translation task failed",
@@ -91,3 +93,5 @@ def translate_report_task(report_id: str, task_payload: Dict[str, Any]) -> Dict[
 
 
 __all__ = ["translate_report_task"]
+
+
