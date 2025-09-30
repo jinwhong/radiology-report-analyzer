@@ -24,7 +24,7 @@ RUN pip install --no-cache-dir --upgrade pip \
     && pip install --no-cache-dir -r /tmp/requirements.txt
 
 COPY . /app
-RUN chmod +x /app/scripts/start.sh
+RUN chmod +x /app/scripts/start.sh /app/scripts/start_celery.sh
 
 ENV BACKEND_PORT=8000
 

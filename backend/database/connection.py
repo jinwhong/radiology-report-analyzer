@@ -1,4 +1,4 @@
-
+﻿
 """
 Database connection management for PostgreSQL (primary) and optional SQLite.
 """
@@ -22,6 +22,7 @@ logger = logging.getLogger(__name__)
 
 _engine: Optional[AsyncEngine] = None
 _session_factory: Optional[async_sessionmaker] = None
+_schema_ensured: bool = False
 
 
 def get_database_url() -> Optional[str]:
@@ -42,9 +43,19 @@ def get_database_url() -> Optional[str]:
     )
 
 
-async def init_db() -> None:
-    """Initialise the async engine and create tables."""
-    global _engine, _session_factory
+async def init_db(*, create_schema: bool = True) -> None:
+    """Initialise the async engine and optionally create tables."""
+    global _engine, _session_factory, _schema_ensured
+
+    if _engine is not None:
+        if create_schema and not _schema_ensured:
+            async with _engine.begin() as conn:
+                await conn.run_sync(Base.metadata.create_all)
+            _schema_ensured = True
+            logger.info("Database schema ensured (%s)", settings.database_type)
+        else:
+            logger.debug("Database engine already initialised; skipping reinitialisation")
+        return
 
     db_url = get_database_url()
     if not db_url:
@@ -68,10 +79,13 @@ async def init_db() -> None:
             expire_on_commit=False,
         )
 
-        async with _engine.begin() as conn:
-            await conn.run_sync(Base.metadata.create_all)
-
-        logger.info("Database initialized successfully (%s)", settings.database_type)
+        if create_schema:
+            async with _engine.begin() as conn:
+                await conn.run_sync(Base.metadata.create_all)
+            _schema_ensured = True
+            logger.info("Database initialised and schema ensured (%s)", settings.database_type)
+        else:
+            logger.info("Database engine initialised without schema creation (%s)", settings.database_type)
 
     except Exception as exc:
         logger.error("Failed to initialize database: %s", exc)
@@ -80,11 +94,14 @@ async def init_db() -> None:
 
 async def close_db() -> None:
     """Dispose the engine if it exists."""
-    global _engine
+    global _engine, _session_factory, _schema_ensured
 
     if _engine:
         await _engine.dispose()
         logger.info("Database connection closed")
+    _engine = None
+    _session_factory = None
+    _schema_ensured = False
 
 
 @asynccontextmanager
@@ -107,3 +124,9 @@ async def get_session() -> AsyncGenerator[AsyncSession, None]:
 def is_database_configured() -> bool:
     """Return True when a database URL and engine are set."""
     return _engine is not None and settings.database_url is not None
+
+
+
+
+
+

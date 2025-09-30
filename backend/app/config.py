@@ -70,6 +70,14 @@ class Settings(BaseSettings):
     use_batch_translation: bool = True  # Deprecated, use translation_mode instead
     translation_mode: str = "grouped"  # Options: "individual", "batch", "grouped"
 
+    # Celery / task queue configuration
+    celery_broker_url: str = "redis://localhost:6379/0"
+    celery_result_backend: str = "redis://localhost:6379/0"
+    celery_task_soft_time_limit: int = 600
+    celery_task_time_limit: int = 660
+    celery_task_result_timeout: int = 660
+    celery_worker_prefetch_multiplier: int = 1
+
     # NER processing
     ner_max_batch_size: int = 5  # Maximum number of segments per NER batch request
     

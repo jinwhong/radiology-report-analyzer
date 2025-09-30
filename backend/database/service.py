@@ -607,7 +607,8 @@ class DatabaseService:
                 "Error retrieving report from database",
                 report_id=report_id,
                 error_type=type(e).__name__,
-                error_message=str(e)
+                error_message=str(e),
+                exc_info=True
             )
             return None
     

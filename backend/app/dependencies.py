@@ -8,10 +8,8 @@ from services.report_service import ReportService
 from services.pdf_parser import PDFParser
 from services.llm.service import llm_service
 from services.llm.enhanced_translation import DatabaseEnhancedTranslationService
-from services.llm.translation_queue import get_translation_queue, TranslationQueue
 from services.llm.impression import ImpressionService
 from core.logging_utils import ContextLogger
-from core.config_logger import log_translation_service_startup
 
 logger = ContextLogger(logging.getLogger(__name__))
 
@@ -72,13 +70,3 @@ TranslationServiceDep = Annotated[DatabaseEnhancedTranslationService, Depends(ge
 ImpressionServiceDep = Annotated[ImpressionService, Depends(get_impression_service)]
 
 
-@lru_cache()
-def get_translation_queue_service():
-    """Lazy-initialized translation queue."""
-    return get_translation_queue(
-        worker_count=settings.translation_queue_workers,
-        maxsize=settings.translation_queue_maxsize,
-    )
-
-
-TranslationQueueDep = Annotated[TranslationQueue, Depends(get_translation_queue_service)]

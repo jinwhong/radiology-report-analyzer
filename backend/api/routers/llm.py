@@ -1,7 +1,8 @@
-from typing import Dict, Any
+﻿from typing import Dict, Any
 from datetime import datetime
 import logging
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.encoders import jsonable_encoder
 
 from app.config import settings
 from core.logging_utils import ContextLogger
@@ -24,10 +25,9 @@ from services.llm.service import llm_service
 from app.dependencies import (
     get_report_service,
     get_translation_service,
-    get_impression_service,
-    get_translation_queue_service
+    get_impression_service
 )
-from services.llm.translation_queue import TranslationQueue
+from services.task_queue.celery_runner import submit_translation_task
 
 # Initialize logger with request context support
 logger = ContextLogger(logging.getLogger(__name__))
@@ -67,64 +67,40 @@ async def translate_report(
     report_id: str,
     request: TranslationRequest = TranslationRequest(),
     report_service: ReportService = Depends(get_report_service),
-    translation_service: DatabaseEnhancedTranslationService = Depends(get_translation_service),
-    translation_queue: TranslationQueue = Depends(get_translation_queue_service)
 ) -> TranslationResponse:
-    """Translate medical findings to patient-friendly language"""
+    """Translate medical findings to patient-friendly language using Celery workers."""
+
     difficulty_threshold = request.difficulty_threshold or settings.entity_difficulty_threshold
-    
-    async def job() -> TranslationResponse:
-        return await _translate_report_impl(
-            report_id,
-            difficulty_threshold,
-            request,
-            report_service,
-            translation_service
-        )
 
-    return await translation_queue.enqueue(
-        job,
-        description=f"translate-report:{report_id}"
-    )
-
-
-async def _translate_report_impl(
-    report_id: str,
-    difficulty_threshold: int,
-    request: TranslationRequest,
-    report_service: ReportService,
-    translation_service: DatabaseEnhancedTranslationService
-) -> TranslationResponse:
-    """Implementation of translate report functionality"""
     logger.info(
-        f"Translation request received for report: {report_id}", 
+        "Translation request received",
         report_id=report_id,
         difficulty_threshold=difficulty_threshold,
-        custom_threshold=request.difficulty_threshold is not None
+        custom_threshold=request.difficulty_threshold is not None,
     )
-    
-    # Get report
+
     report = await report_service.get_report(report_id)
     if not report:
-        logger.warning(f"Translation request failed - report not found: {report_id}", report_id=report_id)
+        logger.warning("Translation request failed - report not found", report_id=report_id)
         raise FileNotFoundError(f"Report not found: {report_id}")
-    
-    logger.debug(f"Report loaded for translation: {report_id}", report_id=report_id, has_findings=bool(report.get("findings")))
-    
-    # Check if already has translation
+
+    logger.debug(
+        "Report loaded for translation",
+        report_id=report_id,
+        has_findings=bool(report.get("findings")),
+    )
+
     if "translated_findings" in report:
-        # Log entity translation usage metrics for cached translations
         entity_translations = report.get("entity_translations", {})
         entities_total = len(entity_translations)
-        
+
         logger.info(
-            f"Returning cached translation for report: {report_id}",
+            "Returning cached translation",
             report_id=report_id,
             provider_used=report.get("_metadata", {}).get("llm_provider", "unknown"),
-            entity_translations_count=entities_total
+            entity_translations_count=entities_total,
         )
-        
-        # Add business intelligence logging for cached translations
+
         if entities_total > 0:
             logger.info(
                 "Cached translation entity metrics",
@@ -133,8 +109,9 @@ async def _translate_report_impl(
                 entities_newly_translated_by_llm=0,
                 entity_reuse_rate=100.0,
                 new_translation_rate=0.0,
-                cache_efficiency_summary=f"All {entities_total} entities served from cache (100% cache hit)"
+                cache_efficiency_summary=f"All {entities_total} entities served from cache (100% cache hit)",
             )
+
         return TranslationResponse(
             success=True,
             translated_findings=report["translated_findings"],
@@ -142,96 +119,95 @@ async def _translate_report_impl(
             from_cache=True,
             translation_metadata={
                 "cached": True,
-                "timestamp": report.get("_metadata", {}).get("translation_timestamp")
+                "timestamp": report.get("_metadata", {}).get("translation_timestamp"),
             },
-            entity_translations=report.get("entity_translations", {}),
-            difficulty_threshold_used=report.get("_metadata", {}).get("difficulty_threshold", difficulty_threshold)
+            entity_translations=entity_translations,
+            difficulty_threshold_used=report.get("_metadata", {}).get(
+                "difficulty_threshold", difficulty_threshold
+            ),
         )
-    
+    payload = {
+        "request": request.model_dump(),
+        "report": jsonable_encoder(report),
+    }
+
+    logger.info("Dispatching translation task to Celery", report_id=report_id)
+
     try:
-        logger.info(f"Starting LLM translation for report: {report_id}", report_id=report_id)
-        
-        # Perform translation with custom difficulty threshold
-        result = await translation_service.translate_findings(report["findings"], difficulty_threshold)
-        
-        logger.info(
-            f"LLM translation completed for report: {report_id}",
+        task_result = await submit_translation_task(report_id, payload)
+    except FileNotFoundError:
+        raise
+    except LLMServiceError:
+        raise
+    except Exception as exc:
+        logger.error(
+            "Translation task dispatch failed",
             report_id=report_id,
-            provider_used=result.provider_used,
-            success=result.success if hasattr(result, 'success') else True,
-            entity_translations_count=len(getattr(result, 'entity_translations', {}))
+            error_type=type(exc).__name__,
+            error_message=str(exc),
         )
-        
-        # Convert Pydantic models to dictionaries for serialization
-        translated_findings_dict = {}
-        for region, findings in result.translated_findings.items():
-            translated_findings_dict[region] = [
-                finding.model_dump() if hasattr(finding, 'model_dump') else finding.dict()
-                for finding in findings
-            ]
-        
-        # Save enhanced report with entity translations and extracted entities
-        entity_translations = getattr(result, 'entity_translations', {})
-        extracted_entities = getattr(result, 'extracted_entities', {})
-        
-        # Save extracted entities to the report if available (for NER viewer compatibility)
+        raise LLMServiceError(f"Translation failed: {str(exc)}") from exc
+
+    response = TranslationResponse.model_validate(task_result["response"])
+
+    if not response.from_cache:
+        translated_findings_dict = task_result.get("translated_findings_dict")
+        if not translated_findings_dict:
+            translated_findings_dict = {
+                region: [
+                    finding.model_dump() if hasattr(finding, "model_dump") else finding
+                    for finding in findings
+                ]
+                for region, findings in response.translated_findings.items()
+            }
+
+        entity_translations = task_result.get("entity_translations", response.entity_translations)
+        extracted_entities = task_result.get("extracted_entities")
+        provider_used = task_result.get("provider_used", response.provider_used)
+        difficulty_used = task_result.get("difficulty_threshold", response.difficulty_threshold_used)
+        translation_timestamp = response.translation_metadata.get("timestamp") or datetime.now().isoformat()
+
         if extracted_entities:
-            logger.info(
-                f"Saving extracted entities from translation context to report: {report_id}",
-                report_id=report_id,
-                entities_body_parts=len(extracted_entities),
-                total_entity_results=sum(len(results) for results in extracted_entities.values())
-            )
             await report_service.save_extracted_entities(report_id, extracted_entities)
-        
+            logger.info(
+                "Saved extracted entities from translation",
+                report_id=report_id,
+                body_parts=len(extracted_entities),
+            )
+
         await report_service.save_enhanced_report(
             report_id=report_id,
             enhancements={
                 "translated_findings": translated_findings_dict,
                 "entity_translations": entity_translations,
                 "_metadata": {
-                    "translation_timestamp": datetime.now().isoformat(),
-                    "llm_provider": result.provider_used,
-                    "difficulty_threshold": difficulty_threshold
-                }
-            }
-        )
-        
-        # Note: Database updates are handled internally by the translation service
-        # to avoid duplicate NER extraction. The service already saves translations
-        # using the pre-extracted entities from the context building phase.
-        
-        response = TranslationResponse(
-            success=True,
-            translated_findings=result.translated_findings,
-            provider_used=result.provider_used,
-            from_cache=False,
-            translation_metadata={
-                "cached": False,
-                "timestamp": datetime.now().isoformat()
+                    "translation_timestamp": translation_timestamp,
+                    "llm_provider": provider_used,
+                    "difficulty_threshold": difficulty_used,
+                },
             },
-            entity_translations=getattr(result, 'entity_translations', {}),
-            difficulty_threshold_used=difficulty_threshold
         )
-        
+
+        response.translation_metadata["cached"] = False
+        response.translation_metadata["timestamp"] = translation_timestamp
+        response.difficulty_threshold_used = difficulty_used
+
         logger.info(
-            f"Translation response prepared for report: {report_id}",
+            "Persisted translation results",
             report_id=report_id,
-            response_entity_count=len(response.entity_translations),
-            response_success=response.success
+            provider_used=provider_used,
+            translated_body_parts=len(translated_findings_dict),
+            entity_translations=len(entity_translations),
         )
-        
-        return response
-        
-    except Exception as e:
-        logger.error(
-            f"Translation process failed for report: {report_id}",
-            exc_info=True,
-            report_id=report_id,
-            error_type=type(e).__name__,
-            error_message=str(e)
-        )
-        raise LLMServiceError(f"Translation failed: {str(e)}")
+
+    logger.info(
+        "Translation completed via Celery",
+        report_id=report_id,
+        provider_used=response.provider_used,
+        from_cache=response.from_cache,
+    )
+
+    return response
 
 
 @router.post("/analyze/{report_id}", response_model=ImpressionAnalysisResponse)
@@ -675,3 +651,5 @@ async def update_translations(
             error_message=str(e)
         )
         raise HTTPException(status_code=500, detail=f"Failed to update translations: {str(e)}")
+
+

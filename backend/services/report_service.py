@@ -124,14 +124,31 @@ class ReportService:
         
         if is_database_configured():
             logger.info(f"Database configured, fetching report {report_id} from database")
-            report_data = await DatabaseService.get_report_by_id(report_id)
-            logger.info(f"Report {report_id} found in database: {report_data is not None}")
-            # Return database result (None if not found), don't fallback to files
+            try:
+                report_data = await DatabaseService.get_report_by_id(report_id)
+            except Exception as exc:  # Defensive: surface unexpected errors
+                logger.error(
+                    "Database lookup failed for report",
+                    report_id=report_id,
+                    error_type=type(exc).__name__,
+                    error_message=str(exc),
+                    exc_info=True
+                )
+                raise ProcessingError(f"Failed to retrieve report {report_id} from database")
+
+            if report_data is None:
+                logger.warning(
+                    "Report not found in database",
+                    report_id=report_id
+                )
+                raise FileNotFoundError(f"Report not found: {report_id}")
+
+            logger.info(f"Report {report_id} found in database: True")
             return report_data
-        
-        # Fallback to file system only when database is not configured
+
+        # Fallback to file system when database is not configured
         json_path = self.processed_dir / f"{report_id}.json"
-        
+
         if not json_path.exists():
             return None
         

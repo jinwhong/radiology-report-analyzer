@@ -10,11 +10,14 @@
       BACKEND_PORT: "8000"
       BACKEND_WORKERS: "4"
       BACKEND_LOG_LEVEL: info
+      PYTHONPATH: /app
     ports:
       - "127.0.0.1:18000:8000"
     depends_on:
       db:
         condition: service_healthy
+      redis:
+        condition: service_started
     volumes:
       - backend_uploads:/app/uploads
       - backend_processed:/app/processed
@@ -35,6 +38,30 @@
       interval: 5s
       timeout: 3s
       retries: 5
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "127.0.0.1:16379:6379"
+    restart: unless-stopped
+
+  celery-worker:
+    image: wholebody-backend:latest
+    command: ["/app/scripts/start_celery.sh"]
+    env_file:
+      - ./backend/.env
+    environment:
+      DATABASE_URL: "${DATABASE_URL:-postgresql://app:app@db:5432/wbreport}"
+      PYTHONPATH: /app
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    volumes:
+      - backend_uploads:/app/uploads
+      - backend_processed:/app/processed
     restart: unless-stopped
 
 volumes:
