@@ -24,6 +24,27 @@ _engine: Optional[AsyncEngine] = None
 _session_factory: Optional[async_sessionmaker] = None
 _schema_ensured: bool = False
 
+async def _ensure_schema(engine: AsyncEngine) -> None:
+    global _schema_ensured
+
+    if _schema_ensured:
+        logger.debug("Database schema already ensured; skipping automatic creation")
+        return
+
+    if settings.database_type == "postgresql":
+        logger.info(
+            "Skipping automatic schema creation for PostgreSQL; run Alembic migrations to manage the schema."
+        )
+        _schema_ensured = True
+        return
+
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+
+    _schema_ensured = True
+    logger.info("Database schema ensured (%s)", settings.database_type or "unknown")
+
+
 
 def get_database_url() -> Optional[str]:
     """Return an async SQLAlchemy URL for supported databases."""
@@ -48,11 +69,8 @@ async def init_db(*, create_schema: bool = True) -> None:
     global _engine, _session_factory, _schema_ensured
 
     if _engine is not None:
-        if create_schema and not _schema_ensured:
-            async with _engine.begin() as conn:
-                await conn.run_sync(Base.metadata.create_all)
-            _schema_ensured = True
-            logger.info("Database schema ensured (%s)", settings.database_type)
+        if create_schema:
+            await _ensure_schema(_engine)
         else:
             logger.debug("Database engine already initialised; skipping reinitialisation")
         return
@@ -80,12 +98,11 @@ async def init_db(*, create_schema: bool = True) -> None:
         )
 
         if create_schema:
-            async with _engine.begin() as conn:
-                await conn.run_sync(Base.metadata.create_all)
-            _schema_ensured = True
-            logger.info("Database initialised and schema ensured (%s)", settings.database_type)
+            await _ensure_schema(_engine)
         else:
-            logger.info("Database engine initialised without schema creation (%s)", settings.database_type)
+            logger.debug("Database engine initialised without schema creation (%s)", settings.database_type)
+
+        logger.info("Database engine initialised (%s)", settings.database_type)
 
     except Exception as exc:
         logger.error("Failed to initialize database: %s", exc)
