@@ -64,6 +64,13 @@ Enhanced Guidelines:
 9. If the finding states "normal" or "unremarkable", translate as "normal" or "unremarkable"
 10. Break down complex findings into key points that reflect ONLY the original content with hierarchical medical context
 
+KEY POINTS CONSISTENCY RULE:
+- key_points MUST follow the EXACT SAME translation rules as patient_friendly_description:
+  1. Always preserve the original medical term in parentheses.
+  2. Always apply ICD-10 hierarchical context in the same way.
+  3. Never leave a key_point in untranslated English if it was translated in patient_friendly_description.
+  4. The wording may be more concise, but the terminology and translation consistency must be identical.
+
 DO NOT:
 - Add severity implications not in the original
 - Use words like "small", "large", "minor", "major" unless explicitly in original text
