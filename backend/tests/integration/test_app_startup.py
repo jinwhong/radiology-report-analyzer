@@ -114,7 +114,8 @@ def _clear_test_env_vars():
     """Clear test environment variables"""
     test_vars = [
         'ENTITY_DIFFICULTY_THRESHOLD', 'OPENAI_API_KEY', 'ANTHROPIC_API_KEY',
-        'DATABASE_URL', 'TRANSLATION_MODE', 'ENVIRONMENT', 'DEBUG', 'LOG_LEVEL'
+        'DATABASE_URL', 'TRANSLATION_MODE', 'ENVIRONMENT', 'DEBUG', 'LOG_LEVEL',
+        'LLM_TOP_P'
     ]
     for var in test_vars:
         os.environ.pop(var, None)
@@ -162,6 +163,7 @@ def _simulate_startup_logging(settings):
     print(f"  Default Provider: {settings.default_llm_provider}")
     print(f"  OpenAI Model: {settings.openai_model}")
     print(f"  Temperature: {settings.llm_temperature}")
+    print(f"  Top P: {settings.llm_top_p}")
     
     if not providers:
         print("  ⚠️  WARNING: No LLM providers configured! Translation will fail.")

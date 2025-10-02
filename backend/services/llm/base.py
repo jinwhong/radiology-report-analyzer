@@ -15,6 +15,7 @@ class LLMConfig:
     api_key: str
     model: str
     temperature: float = 0.3
+    top_p: float = 1.0
     max_tokens: int = 1000
     timeout: int = 30
 

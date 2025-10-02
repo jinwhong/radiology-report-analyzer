@@ -28,6 +28,7 @@ class MockSettings:
         self.openai_model = "gpt-4o-mini"
         self.anthropic_model = "claude-3-sonnet-20240229"
         self.llm_temperature = 0.3
+        self.llm_top_p = 1.0
         self.llm_max_tokens = 1000
         self.llm_timeout = 30
         

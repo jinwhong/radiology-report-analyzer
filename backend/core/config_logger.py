@@ -77,7 +77,8 @@ def _log_environment_config(settings):
         'OPENAI_API_KEY', 
         'ANTHROPIC_API_KEY',
         'DATABASE_URL',
-        'TRANSLATION_MODE'
+        'TRANSLATION_MODE',
+        'LLM_TOP_P'
     ]
     
     for env_var in important_env_vars:
@@ -116,6 +117,7 @@ def _log_llm_config(settings):
     
     # LLM parameters
     logger.info(f"  Temperature: {settings.llm_temperature}")
+    logger.info(f"  Top P: {settings.llm_top_p}")
     logger.info(f"  Max Tokens: {settings.llm_max_tokens}")
     logger.info(f"  Timeout: {settings.llm_timeout}s")
     

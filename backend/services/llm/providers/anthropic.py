@@ -37,6 +37,7 @@ class AnthropicProvider(LLMProviderBase):
                 model=self.config.model,
                 max_tokens=self.config.max_tokens,
                 temperature=self.config.temperature,
+                top_p=self.config.top_p,
                 system=system_prompt or "",
                 messages=[
                     {"role": "user", "content": prompt}

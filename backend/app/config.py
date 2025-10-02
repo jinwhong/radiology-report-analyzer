@@ -54,6 +54,7 @@ class Settings(BaseSettings):
     anthropic_api_key: Optional[str] = None
     default_llm_provider: str = "openai"
     llm_temperature: float = 1
+    llm_top_p: float = 1
     llm_max_tokens: int = 1000
     llm_timeout: int = 30
     llm_requests_per_minute: Optional[int] = None

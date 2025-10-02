@@ -36,6 +36,7 @@ class LLMService:
                     api_key=settings.openai_api_key,
                     model=settings.openai_model,
                     temperature=settings.llm_temperature,
+                    top_p=settings.llm_top_p,
                     max_tokens=settings.llm_max_tokens,
                     timeout=settings.llm_timeout
                 )
@@ -52,6 +53,7 @@ class LLMService:
                     api_key=settings.anthropic_api_key,
                     model=settings.anthropic_model,
                     temperature=settings.llm_temperature,
+                    top_p=settings.llm_top_p,
                     max_tokens=settings.llm_max_tokens,
                     timeout=settings.llm_timeout
                 )

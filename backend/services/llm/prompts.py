@@ -65,11 +65,19 @@ Enhanced Guidelines:
 10. Break down complex findings into key points that reflect ONLY the original content with hierarchical medical context
 
 KEY POINTS CONSISTENCY RULE:
-- key_points MUST follow the EXACT SAME translation rules as patient_friendly_description:
-  1. Always preserve the original medical term in parentheses.
-  2. Always apply ICD-10 hierarchical context in the same way.
-  3. Never leave a key_point in untranslated English if it was translated in patient_friendly_description.
-  4. The wording may be more concise, but the terminology and translation consistency must be identical.
+- The key_points section must follow the EXACT SAME translation pattern as patient_friendly_description.
+- For every medical term, always include both:
+  1. Simple explanation in plain language
+  2. Original medical term in parentheses
+- Do not drop the plain-language explanation in key_points, even if it was already given in patient_friendly_description.
+- Key_points can be shorter and bulleted, but each must preserve this consistency.
+
+KEY POINTS TRANSLATION RULE:
+- The key_points section MUST use the SAME patient-friendly translation format as patient_friendly_description.
+- This means: every medical term must appear with its simplified explanation + original term in parentheses.
+- Example: If patient_friendly_description says "back of the nose (nasopharynx)", then key_points MUST also say "back of the nose (nasopharynx)", not just "nasopharynx".
+- Do not leave untranslated medical terms in key_points if they were translated elsewhere.
+- Key_points can be shorter and bulleted, but translation consistency is mandatory.  
 
 DO NOT:
 - Add severity implications not in the original
