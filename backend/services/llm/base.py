@@ -14,8 +14,8 @@ class LLMConfig:
     provider: LLMProvider
     api_key: str
     model: str
-    temperature: float = 0.3
-    top_p: float = 1.0
+    temperature: float = 0
+    top_p: float = 0.1
     max_tokens: int = 1000
     timeout: int = 30
 
