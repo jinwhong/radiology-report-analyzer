@@ -1,6 +1,6 @@
 from enum import Enum
 from typing import List, Optional, Dict, Any
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ConfigDict
 
 
 class EntityType(str, Enum):
@@ -20,16 +20,15 @@ class Entity(BaseModel):
     type: EntityType = Field(..., description="The type of entity")
     confidence: float = Field(..., description="Confidence score (0-1)")
     difficulty: int = Field(..., description="Difficulty score for patient-friendly translation (1-10)", ge=1, le=10)
-    
-    class Config:
-        json_schema_extra = {
-            "example": {
-                "text": "brain parenchyma",
-                "type": "BodyPart",
-                "confidence": 0.95,
-                "difficulty": 5
-            }
+
+    model_config = ConfigDict(json_schema_extra={
+        "example": {
+            "text": "brain parenchyma",
+            "type": "BodyPart",
+            "confidence": 0.95,
+            "difficulty": 5
         }
+    })
 
 
 class NERResult(BaseModel):
@@ -54,29 +53,28 @@ class NERResult(BaseModel):
         for entity in self.entities:
             counts[entity.type] = counts.get(entity.type, 0) + 1
         return counts
-    
-    class Config:
-        json_schema_extra = {
-            "example": {
-                "source_text": "The brain parenchyma appears normal with no evidence of hemorrhage.",
-                "entities": [
-                    {
-                        "text": "brain parenchyma",
-                        "type": "BodyPart",
-                        "confidence": 0.95,
-                        "difficulty": 5
-                    },
-                    {
-                        "text": "hemorrhage",
-                        "type": "ImagingFindings",
-                        "confidence": 0.92,
-                        "difficulty": 7
-                    }
-                ],
-                "total_entities": 2,
-                "entities_by_type": {"BodyPart": 1, "ImagingFindings": 1}
-            }
+
+    model_config = ConfigDict(json_schema_extra={
+        "example": {
+            "source_text": "The brain parenchyma appears normal with no evidence of hemorrhage.",
+            "entities": [
+                {
+                    "text": "brain parenchyma",
+                    "type": "BodyPart",
+                    "confidence": 0.95,
+                    "difficulty": 5
+                },
+                {
+                    "text": "hemorrhage",
+                    "type": "ImagingFindings",
+                    "confidence": 0.92,
+                    "difficulty": 7
+                }
+            ],
+            "total_entities": 2,
+            "entities_by_type": {"BodyPart": 1, "ImagingFindings": 1}
         }
+    })
 
 
 class TextSegment(BaseModel):
@@ -84,15 +82,14 @@ class TextSegment(BaseModel):
     text: str = Field(..., description="Text to process")
     segment_id: Optional[str] = Field(None, description="Identifier for this text segment")
     section_type: Optional[str] = Field(None, description="Type of report section (findings, impressions)")
-    
-    class Config:
-        json_schema_extra = {
-            "example": {
-                "text": "The brain parenchyma appears normal with no evidence of hemorrhage.",
-                "segment_id": "finding_1",
-                "section_type": "findings"
-            }
+
+    model_config = ConfigDict(json_schema_extra={
+        "example": {
+            "text": "The brain parenchyma appears normal with no evidence of hemorrhage.",
+            "segment_id": "finding_1",
+            "section_type": "findings"
         }
+    })
 
 
 class BatchNERRequest(BaseModel):
@@ -100,21 +97,20 @@ class BatchNERRequest(BaseModel):
     segments: List[TextSegment] = Field(..., description="List of text segments to process")
     include_confidence: bool = Field(default=True, description="Whether to include confidence scores")
     include_context: bool = Field(default=False, description="Whether to include surrounding context")
-    
-    class Config:
-        json_schema_extra = {
-            "example": {
-                "segments": [
-                    {
-                        "text": "The brain parenchyma appears normal.",
-                        "segment_id": "finding_1",
-                        "section_type": "findings"
-                    }
-                ],
-                "include_confidence": True,
-                "include_context": False
-            }
+
+    model_config = ConfigDict(json_schema_extra={
+        "example": {
+            "segments": [
+                {
+                    "text": "The brain parenchyma appears normal.",
+                    "segment_id": "finding_1",
+                    "section_type": "findings"
+                }
+            ],
+            "include_confidence": True,
+            "include_context": False
         }
+    })
 
 
 class BatchNERResponse(BaseModel):

@@ -1,36 +1,34 @@
 from datetime import datetime
 from typing import List, Dict, Any, Optional
-from pydantic import BaseModel, Field, validator
+from pydantic import BaseModel, Field, validator, ConfigDict
 
 
 class PatientInfo(BaseModel):
     name: Optional[str] = None
     dob: Optional[str] = None
     mrn: Optional[str] = None
-    
-    class Config:
-        json_schema_extra = {
-            "example": {
-                "name": "John Doe",
-                "dob": "1970-01-01",
-                "mrn": "123456"
-            }
+
+    model_config = ConfigDict(json_schema_extra={
+        "example": {
+            "name": "John Doe",
+            "dob": "1970-01-01",
+            "mrn": "123456"
         }
+    })
 
 
 class ExamInfo(BaseModel):
     date: Optional[str] = None
     type: Optional[str] = None
     location: Optional[str] = None
-    
-    class Config:
-        json_schema_extra = {
-            "example": {
-                "date": "2024-01-15",
-                "type": "MRI Brain",
-                "location": "Main Hospital"
-            }
+
+    model_config = ConfigDict(json_schema_extra={
+        "example": {
+            "date": "2024-01-15",
+            "type": "MRI Brain",
+            "location": "Main Hospital"
         }
+    })
 
 
 class ClinicalInfo(BaseModel):
@@ -58,11 +56,6 @@ class Metadata(BaseModel):
     original_filename: str
     source_file: Optional[str] = None
     processing_version: str = "1.0"
-    
-    class Config:
-        json_encode = {
-            datetime: lambda v: v.isoformat()
-        }
 
 
 class RadiologyReport(BaseModel):
@@ -74,10 +67,10 @@ class RadiologyReport(BaseModel):
     summary: Summary
     metadata: Metadata
     extracted_entities: Optional[Dict[str, List[Any]]] = Field(None, description="Extracted medical entities grouped by body part")
-    
-    class Config:
-        populate_by_name = True
-        json_schema_extra = {
+
+    model_config = ConfigDict(
+        populate_by_name=True,
+        json_schema_extra={
             "example": {
                 "patient": {"name": "John Doe", "dob": "1970-01-01", "mrn": "123456"},
                 "exam": {"date": "2024-01-15", "type": "MRI Brain", "location": "Main Hospital"},
@@ -94,6 +87,7 @@ class RadiologyReport(BaseModel):
                 }
             }
         }
+    )
 
 
 class ReportListItem(BaseModel):
@@ -108,16 +102,6 @@ class ReportListItem(BaseModel):
     has_translation: bool = False
     has_analysis: bool = False
     has_entities: bool = False
-    
-    class Config:
-        json_encode = {
-            datetime: lambda v: v.isoformat()
-        }
 
 class ReportMetadataResponse(ReportListItem):
     metadata: Dict[str, Any] = Field(default_factory=dict)
-
-    class Config:
-        json_encode = {
-            datetime: lambda v: v.isoformat()
-        }

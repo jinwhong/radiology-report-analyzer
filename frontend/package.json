@@ -1,6 +1,14 @@
 {
-  "name": "frontend",
-  "version": "0.1.0",
+  "name": "radiology-report-analyzer-frontend",
+  "version": "1.0.0",
+  "description": "React frontend for the Radiology Report Analyzer - Patient-friendly translation system",
+  "author": "Radiology Report Analyzer Contributors",
+  "license": "MIT",
+  "homepage": "https://github.com/jinwhong/wholebody-patient-report",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/jinwhong/wholebody-patient-report.git"
+  },
   "private": true,
   "dependencies": {
     "@testing-library/dom": "^10.4.0",

@@ -1,6 +1,6 @@
 from typing import List, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ConfigDict
 
 
 class UploadResponse(BaseModel):
@@ -8,16 +8,15 @@ class UploadResponse(BaseModel):
     message: str
     report_id: str = Field(..., description="Unique identifier for the uploaded report")
     filename: str = Field(..., description="Original filename of the uploaded file")
-    
-    class Config:
-        json_schema_extra = {
-            "example": {
-                "success": True,
-                "message": "PDF processed successfully",
-                "report_id": "123e4567-e89b-12d3-a456-426614174000",
-                "filename": "radiology_report.pdf"
-            }
+
+    model_config = ConfigDict(json_schema_extra={
+        "example": {
+            "success": True,
+            "message": "PDF processed successfully",
+            "report_id": "123e4567-e89b-12d3-a456-426614174000",
+            "filename": "radiology_report.pdf"
         }
+    })
 
 
 class ReprocessResponse(BaseModel):
@@ -25,29 +24,27 @@ class ReprocessResponse(BaseModel):
     message: str
     report_id: str
     processing_time: float = Field(..., description="Processing time in seconds")
-    
-    class Config:
-        json_schema_extra = {
-            "example": {
-                "success": True,
-                "message": "Report reprocessed successfully",
-                "report_id": "123e4567-e89b-12d3-a456-426614174000",
-                "processing_time": 2.5
-            }
+
+    model_config = ConfigDict(json_schema_extra={
+        "example": {
+            "success": True,
+            "message": "Report reprocessed successfully",
+            "report_id": "123e4567-e89b-12d3-a456-426614174000",
+            "processing_time": 2.5
         }
+    })
 
 
 class DeleteResponse(BaseModel):
     success: bool
     message: str
 
-    class Config:
-        json_schema_extra = {
-            "example": {
-                "success": True,
-                "message": "Report deleted successfully"
-            }
+    model_config = ConfigDict(json_schema_extra={
+        "example": {
+            "success": True,
+            "message": "Report deleted successfully"
         }
+    })
 
 
 class BatchUploadItem(BaseModel):
@@ -73,30 +70,29 @@ class BatchUploadResponse(BaseModel):
         ..., description="Per-file processing results"
     )
 
-    class Config:
-        json_schema_extra = {
-            "example": {
-                "batch_id": "df9d6e9a-1234-4fe3-85df-abcdef123456",
-                "success": True,
-                "message": "Processed 2 of 2 files successfully",
-                "total_files": 2,
-                "success_count": 2,
-                "failure_count": 0,
-                "results": [
-                    {
-                        "filename": "report_a.pdf",
-                        "success": True,
-                        "report_id": "123e4567-e89b-12d3-a456-426614174000",
-                        "message": "PDF processed successfully",
-                        "error": None
-                    },
-                    {
-                        "filename": "report_b.pdf",
-                        "success": True,
-                        "report_id": "223e4567-e89b-12d3-a456-426614174000",
-                        "message": "PDF processed successfully",
-                        "error": None
-                    }
-                ]
-            }
+    model_config = ConfigDict(json_schema_extra={
+        "example": {
+            "batch_id": "df9d6e9a-1234-4fe3-85df-abcdef123456",
+            "success": True,
+            "message": "Processed 2 of 2 files successfully",
+            "total_files": 2,
+            "success_count": 2,
+            "failure_count": 0,
+            "results": [
+                {
+                    "filename": "report_a.pdf",
+                    "success": True,
+                    "report_id": "123e4567-e89b-12d3-a456-426614174000",
+                    "message": "PDF processed successfully",
+                    "error": None
+                },
+                {
+                    "filename": "report_b.pdf",
+                    "success": True,
+                    "report_id": "223e4567-e89b-12d3-a456-426614174000",
+                    "message": "PDF processed successfully",
+                    "error": None
+                }
+            ]
         }
+    })

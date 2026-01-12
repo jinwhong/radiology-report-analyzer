@@ -1,5 +1,5 @@
 from typing import Optional
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ConfigDict
 
 
 class PDFExportRequest(BaseModel):
@@ -20,16 +20,15 @@ class PDFExportRequest(BaseModel):
         default="en",
         description="Language for the PDF content (currently supports 'en')"
     )
-    
-    class Config:
-        json_schema_extra = {
-            "example": {
-                "include_original_findings": False,
-                "include_technical_details": False,
-                "anonymize_patient_info": False,
-                "language": "en"
-            }
+
+    model_config = ConfigDict(json_schema_extra={
+        "example": {
+            "include_original_findings": False,
+            "include_technical_details": False,
+            "anonymize_patient_info": False,
+            "language": "en"
         }
+    })
 
 
 class PDFExportResponse(BaseModel):
@@ -42,17 +41,16 @@ class PDFExportResponse(BaseModel):
     has_translations: bool = Field(..., description="Whether translations were included")
     has_enhanced_impressions: bool = Field(..., description="Whether enhanced impressions were included")
     error_message: Optional[str] = Field(None, description="Error message if generation failed")
-    
-    class Config:
-        json_schema_extra = {
-            "example": {
-                "success": True,
-                "filename": "patient_report_john_doe_2024_01_15.pdf",
-                "size_bytes": 245760,
-                "report_id": "123e4567-e89b-12d3-a456-426614174000",
-                "generation_timestamp": "2024-01-15T14:30:00Z",
-                "has_translations": True,
-                "has_enhanced_impressions": True,
-                "error_message": None
-            }
+
+    model_config = ConfigDict(json_schema_extra={
+        "example": {
+            "success": True,
+            "filename": "patient_report_john_doe_2024_01_15.pdf",
+            "size_bytes": 245760,
+            "report_id": "123e4567-e89b-12d3-a456-426614174000",
+            "generation_timestamp": "2024-01-15T14:30:00Z",
+            "has_translations": True,
+            "has_enhanced_impressions": True,
+            "error_message": None
         }
+    })

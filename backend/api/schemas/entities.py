@@ -5,13 +5,15 @@ API schemas for entity and translation management endpoints.
 from typing import List, Optional, Dict, Any
 from uuid import UUID
 from datetime import datetime
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ConfigDict
 
 from services.ner.schemas import EntityType
 
 
 class EntityResponse(BaseModel):
     """Response model for a single entity"""
+    model_config = ConfigDict(from_attributes=True)
+
     id: UUID
     text: str
     type: str  # EntityType enum value
@@ -20,9 +22,6 @@ class EntityResponse(BaseModel):
     translation: Optional[str] = Field(default=None, description="Patient-friendly translation text for this entity")
     created_at: datetime
     updated_at: Optional[datetime] = None
-    
-    class Config:
-        from_attributes = True
 
 
 class EntityWithTranslationsResponse(EntityResponse):
@@ -32,14 +31,13 @@ class EntityWithTranslationsResponse(EntityResponse):
 
 class TranslationResponse(BaseModel):
     """Response model for a translation"""
+    model_config = ConfigDict(from_attributes=True)
+
     id: UUID
     entity_id: UUID
     translation: str
     created_at: datetime
     updated_at: Optional[datetime] = None
-    
-    class Config:
-        from_attributes = True
 
 
 class EntityListRequest(BaseModel):
@@ -68,7 +66,7 @@ class EntitySearchRequest(BaseModel):
     """Advanced search request for entities"""
     query: str = Field(..., min_length=1)
     entity_types: Optional[List[str]] = None
-    difficulty_range: Optional[List[int]] = Field(default=None, min_items=2, max_items=2)
+    difficulty_range: Optional[List[int]] = Field(default=None, min_length=2, max_length=2)
     limit: int = Field(default=50, ge=1, le=100)
 
 
@@ -98,7 +96,7 @@ class EntityStatsResponse(BaseModel):
 
 class BulkEntityRequest(BaseModel):
     """Request for bulk operations on entities"""
-    entity_ids: List[UUID] = Field(..., min_items=1)
+    entity_ids: List[UUID] = Field(..., min_length=1)
     operation: str = Field(..., pattern="^(delete|export)$")
 
 
