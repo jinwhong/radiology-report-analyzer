@@ -141,7 +141,7 @@ const PatientPortal: React.FC = () => {
                 >
                   {downloading === report.id ? 'Preparing...' : 'Download PDF'}
                 </button>
-                <Link to={`/translation/${report.id}`}>View online</Link>
+                <Link to={`/patient/${report.id}`}>View Report</Link>
               </footer>
             </article>
           ))}
