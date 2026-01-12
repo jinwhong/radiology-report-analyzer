@@ -66,7 +66,7 @@ def get_database_url() -> Optional[str]:
 
 async def init_db(*, create_schema: bool = True) -> None:
     """Initialise the async engine and optionally create tables."""
-    global _engine, _session_factory, _schema_ensured
+    global _engine, _session_factory
 
     if _engine is not None:
         if create_schema:

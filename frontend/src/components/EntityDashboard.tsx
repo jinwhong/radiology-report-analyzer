@@ -30,6 +30,7 @@ const EntityDashboard: React.FC = () => {
 
   useEffect(() => {
     loadData();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -38,6 +39,7 @@ const EntityDashboard: React.FC = () => {
     } else {
       loadStats();
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTab, filters]);
 
   const loadData = async () => {
@@ -86,18 +88,6 @@ const EntityDashboard: React.FC = () => {
 
   const handlePageChange = (newPage: number) => {
     setFilters(prev => ({ ...prev, page: newPage }));
-  };
-
-  const handleSortChange = (sortBy: string) => {
-    setFilters(prev => ({
-      ...prev,
-      sort_by: sortBy,
-      sort_order: prev.sort_by === sortBy && prev.sort_order === 'desc' ? 'asc' : 'desc'
-    }));
-  };
-
-  const formatDate = (dateString: string) => {
-    return new Date(dateString).toLocaleString();
   };
 
   const getDifficultyColor = (difficulty: number) => {

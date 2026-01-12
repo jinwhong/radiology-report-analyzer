@@ -15,6 +15,7 @@ const ReportEntitiesViewer: React.FC<ReportEntitiesViewerProps> = ({ reportId })
 
   useEffect(() => {
     loadLinkedEntities();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reportId]);
 
   const loadLinkedEntities = async () => {

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { useParams, Link, useNavigate } from 'react-router-dom';
+import { useParams, Link } from 'react-router-dom';
 import { 
   getEntity, 
   createTranslation, 
@@ -14,7 +14,6 @@ import './EntityDetail.css';
 
 const EntityDetail: React.FC = () => {
   const { entityId } = useParams<{ entityId: string }>();
-  const navigate = useNavigate();
   
   const [entity, setEntity] = useState<EntityWithTranslationsResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -37,6 +36,7 @@ const EntityDetail: React.FC = () => {
     if (entityId) {
       loadEntity();
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [entityId]);
 
   const loadEntity = async () => {
