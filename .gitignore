@@ -8,20 +8,43 @@ wheels/
 *.egg-info
 
 # Virtual environments
-.venv
+.venv/
+venv/
+
+# Data directories
 data/
 processed/
 uploads/
 
-#all *.db file in the project
+# Database files
 *.db
 *.duckdb
+
+# PDF files (generated)
 *.pdf
 
-# mcp
+# macOS
+.DS_Store
+**/.DS_Store
+
+# IDE
+.idea/
+.vscode/
+
+# MCP and Claude settings
 .mcp.json
 .claude/settings.local.json
 .serena
 
-# env
+# Environment files
 .env
+.env.*
+!.env.example
+
+# Node
+node_modules/
+
+# Experimental directories (cleanup remnants)
+mvp_ralph/
+mvp_report/
+ralph-claude-code/
